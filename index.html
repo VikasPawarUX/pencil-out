@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#efc195" />
+    <title>Pencil Out!</title>
+    <link rel="icon" type="image/png" sizes="64x64" href="./src/assets/favicon-64.png" />
+    <link rel="apple-touch-icon" href="./src/assets/apple-touch-icon.png" />
+    <!--
+      Splash: styled inline so it paints before any script or stylesheet loads.
+      It sits on a desk-toned backdrop; the real desk fades in underneath once
+      rendered, then the logo fades away and the level appears on that desk.
+    -->
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      /* (html body: wins over the main stylesheet's flat colour once it loads) */
+      html body {
+        background:
+          radial-gradient(ellipse 80% 60% at 18% 8%, rgba(255, 238, 214, 0.75), rgba(255, 238, 214, 0) 70%),
+          linear-gradient(180deg, #efc79f 0%, #e7b88b 55%, #dfab7c 100%);
+      }
+      /* !important: the environment canvases set their own inline opacity. */
+      #app.booting:not(.desk-ready) #scene, #app.booting:not(.desk-ready) .env { opacity: 0 !important; }
+      #scene { transition: opacity 0.3s ease; }
+      #app.booting.desk-ready .env { transition: opacity 0.3s ease; }
+      #app.booting #hud { visibility: hidden; }
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+      }
+      #splash .sp-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        animation: spIn 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+      }
+      /* Exit: an unhurried fade while the logo settles back toward the centre.
+         (A keyframe animation, not a transition: the entrance animation's
+         fill would otherwise hold the logo fully visible.) */
+      #splash.leaving .sp-stack { animation: spOut 0.5s cubic-bezier(0.4, 0, 0.6, 1) both; }
+      @keyframes spOut {
+        from { opacity: 1; transform: scale(1); }
+        to { opacity: 0; transform: scale(0.86); }
+      }
+      #splash .sp-loader { transition: opacity 0.2s ease; }
+      #splash.leaving .sp-loader { opacity: 0; }
+      #splash .sp-logo {
+        display: block;
+        /* the logo is ~2.1:1, so it can be wide without crowding short screens */
+        width: min(92vw, 118vh, 600px);
+        height: auto;
+        /* soft shadow so the cut-out logo sits on the desk like a sticker */
+        filter: drop-shadow(0 8px 10px rgba(107, 66, 57, 0.28));
+        -webkit-user-drag: none;
+      }
+      /* Loader: a small ring of ink dots, each fading in turn (a quiet spinner). */
+      #splash .sp-loader { position: relative; width: 34px; height: 34px; margin-top: 18px; }
+      #splash .sp-loader i {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 6px;
+        height: 6px;
+        margin: -3px 0 0 -3px;
+        border-radius: 50%;
+        background: #5c3a31;
+        box-shadow: 0 0 0 1.5px rgba(255, 253, 247, 0.85);
+        transform: rotate(calc(var(--i) * 45deg)) translateY(-13px);
+        opacity: 0.2;
+        animation: spDot 0.96s linear infinite;
+        animation-delay: calc(var(--i) * 0.12s - 0.96s);
+      }
+      @keyframes spDot {
+        0% { opacity: 1; }
+        70%, 100% { opacity: 0.2; }
+      }
+      @keyframes spIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .sp-stack { animation-duration: 0.01s; animation-iteration-count: 1; }
+        #splash .sp-loader i { animation-duration: 2.4s; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="booting">
+      <canvas id="env-a" class="env"></canvas>
+      <canvas id="env-b" class="env"></canvas>
+      <canvas id="scene" aria-label="Puzzle board" data-i18n-aria="board"></canvas>
+
+      <div id="hud">
+        <div class="hud-top">
+          <button id="btn-pause" class="round-btn" aria-label="Pause" data-i18n-aria="pause">
+            <svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1.6" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.6" /></svg>
+          </button>
+          <div id="level-label" aria-label="Level 1"><span class="lvl-k">Level</span><span class="lvl-n">1</span></div>
+          <div id="timer" role="timer" aria-label="Time 00:00"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.6" /><path d="M12 13.5V9.6M10 3.2h4M12 3.2v2.6M18.2 6.6l1.3-1.3" stroke-linecap="round" /></svg><span id="timer-text">00:00</span></div>
+          <div id="hearts" aria-label="Hearts" data-i18n-aria="hearts"></div>
+        </div>
+        <div class="hud-bottom">
+          <button id="btn-restart" class="round-btn big" aria-label="Restart level" data-i18n-aria="restart">
+            <svg class="ico-restart" viewBox="0 0 24 24"><path d="M19.4 13.2a7.4 7.4 0 1 1-2.6-6.4" fill="none" stroke-width="3.2" stroke-linecap="round" /><path d="M13.1 7.4h4.6V2.8" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button id="btn-hint" class="round-btn big" aria-label="Hint">
+            <svg viewBox="0 0 24 24"><path d="M12 4.2a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1v.5h5v-.5c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 4.2Z" stroke-width="2.4" stroke-linejoin="round" /><path d="M9.8 20.6h4.4" stroke-width="2.4" stroke-linecap="round" /><path d="M12 1v1.2M4.4 4.6l.9.8M19.6 4.6l-.9.8" stroke-width="2" stroke-linecap="round" /></svg>
+            <span id="hint-badge" class="badge">1</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="hint-cue" class="hidden" aria-hidden="true">
+        <div class="hint-ripple"></div>
+        <div class="hint-trail"><svg viewBox="0 0 24 24"><path d="M8 4.5l7.5 7.5L8 19.5" /></svg><svg viewBox="0 0 24 24"><path d="M8 4.5l7.5 7.5L8 19.5" /></svg><svg viewBox="0 0 24 24"><path d="M8 4.5l7.5 7.5L8 19.5" /></svg></div>
+      </div>
+      <div id="hand" class="hidden" aria-hidden="true">
+        <svg viewBox="0 0 64 64"><path d="M26 6c2.8 0 5 2.2 5 5v15.5l2.2-.6c2.6-.7 5.2.8 5.9 3.3l.2.7 1.5-.3c2.6-.5 5.1 1.1 5.7 3.7l.1.6 1.1-.1c2.8-.2 5.2 1.9 5.3 4.7l.2 6.6c.3 8.6-5.6 16.1-14 17.6l-2.6.5c-6 1-12-1.6-15.3-6.7L11.2 41.6c-1.5-2.3-.9-5.4 1.4-6.9 2.1-1.4 4.9-1 6.5.9l1.9 2.2V11c0-2.8 2.2-5 5-5Z" fill="#fff" stroke="#6b4239" stroke-width="3.5" stroke-linejoin="round"/></svg>
+      </div>
+
+      <div id="toast" class="hidden"></div>
+
+      <!-- Screens are icon-only: no titles, every action a round sticker button. -->
+      <div id="overlay-pause" class="overlay hidden">
+        <div class="card">
+          <button id="btn-resume" class="round-btn huge go" aria-label="Resume" data-i18n-aria="resume"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2Z" /></svg></button>
+          <div class="btn-row">
+            <button id="btn-pause-restart" class="round-btn sky" aria-label="Restart level" data-i18n-aria="restart"><svg class="ico-restart" viewBox="0 0 24 24"><path d="M19.4 13.2a7.4 7.4 0 1 1-2.6-6.4" fill="none" stroke-width="3.2" stroke-linecap="round" /><path d="M13.1 7.4h4.6V2.8" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+            <button id="btn-pause-settings" class="round-btn sun settings-btn" aria-label="Settings" data-i18n-aria="settings" aria-expanded="false" aria-controls="settings-panel"><svg class="ico-gear" viewBox="0 0 24 24"><path fill-rule="evenodd" stroke-width="1.6" stroke-linejoin="round" d="M19.57 10.12 L22.31 10.62 L22.31 13.38 L19.57 13.88 L18.68 16.02 L20.27 18.31 L18.31 20.27 L16.02 18.68 L13.88 19.57 L13.38 22.31 L10.62 22.31 L10.12 19.57 L7.98 18.68 L5.69 20.27 L3.73 18.31 L5.32 16.02 L4.43 13.88 L1.69 13.38 L1.69 10.62 L4.43 10.12 L5.32 7.98 L3.73 5.69 L5.69 3.73 L7.98 5.32 L10.12 4.43 L10.62 1.69 L13.38 1.69 L13.88 4.43 L16.02 5.32 L18.31 3.73 L20.27 5.69 L18.68 7.98Z M15.4 12a3.4 3.4 0 1 0-6.8 0a3.4 3.4 0 1 0 6.8 0Z" /></svg><svg class="ico-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke-width="3.6" stroke-linecap="round" /></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings: one panel, shown inside whichever card opened it. -->
+      <div id="settings-panel" class="settings-panel hidden">
+        <div class="btn-row settings-toggles">
+          <button id="btn-sound" class="round-btn sun toggle" aria-label="Sound" data-i18n-aria="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke-width="2.2" stroke-linecap="round" /></svg></button>
+            <button id="btn-music" class="round-btn mint toggle" aria-label="Music" data-i18n-aria="music" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5" fill="none" stroke-width="2.4" stroke-linejoin="round" /><circle cx="6.6" cy="17.6" r="2.7" /><circle cx="16.6" cy="15.6" r="2.7" /></svg></button>
+        </div>
+        <button id="btn-language" class="lang-chip" aria-label="Language" data-i18n-aria="language" aria-haspopup="dialog">
+          <span class="lang-flag"></span><span class="lang-name">English</span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <div class="settings-footer">
+          <div class="settings-credit">Designed &amp; developed by Vikas Pawar<br>UX Designer · Singapore</div>
+          <div id="app-version" class="app-version"></div>
+        </div>
+      </div>
+
+      <div id="overlay-lang" class="overlay hidden" role="dialog" aria-label="Language" data-i18n-aria="language">
+        <div class="card lang-card">
+          <button id="btn-lang-close" class="round-btn coral lang-close" aria-label="Close language list" data-i18n-aria="closeLanguage"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke-width="3.6" stroke-linecap="round" /></svg></button>
+          <svg class="lang-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z" fill="none" /></svg>
+          <div id="lang-list" class="lang-list" role="listbox"></div>
+        </div>
+      </div>
+
+      <canvas id="confetti"></canvas>
+      <div id="overlay-complete" class="overlay hidden">
+        <div class="card celebrate result-card">
+          <h2 id="result-title" class="result-title">Level 1 Complete</h2>
+          <div id="complete-stars" class="star-row" aria-label="Stars earned" data-i18n-aria="starsEarned"></div>
+          <div id="new-best" class="new-best hidden" data-i18n="newBest">New Personal Best!</div>
+          <div class="result-stats">
+            <div class="stat" title="Time taken" data-i18n-title="timeTaken"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.6" /><path d="M12 13.5V9.6M10 3.2h4M12 3.2v2.6M18.2 6.6l1.3-1.3" stroke-linecap="round" /></svg><span id="stat-time" aria-label="Time taken" data-i18n-aria="timeTaken">00:00</span></div>
+            <div class="stat" id="stat-target-row" title="Target time" data-i18n-title="targetTime"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4" /><circle cx="12" cy="12" r="4.6" /><circle cx="12" cy="12" r="1.3" class="dot" /></svg><span id="stat-target" aria-label="Target time" data-i18n-aria="targetTime">00:30</span></div>
+            <div class="stat" title="Hearts remaining" data-i18n-title="heartsLeft"><svg viewBox="0 0 24 24" aria-hidden="true" class="heart-ico"><path d="M12 20.4s-8.2-5.1-8.2-11.1A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.2 3.1c0 6-8.2 11.1-8.2 11.1Z" /></svg><span id="stat-hearts" aria-label="Hearts remaining" data-i18n-aria="heartsLeft">3/3</span></div>
+          </div>
+          <div class="btn-row result-actions">
+            <button id="btn-replay" class="round-btn sky" aria-label="Replay level" data-i18n-aria="replay"><svg class="ico-restart" viewBox="0 0 24 24"><path d="M19.4 13.2a7.4 7.4 0 1 1-2.6-6.4" fill="none" stroke-width="3.2" stroke-linecap="round" /><path d="M13.1 7.4h4.6V2.8" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+            <button id="btn-next" class="round-btn huge go" aria-label="Next level" data-i18n-aria="next"><svg viewBox="0 0 24 24"><path d="M4.5 12h13M12.5 5.5 19 12l-6.5 6.5" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+            <button id="btn-win-settings" class="round-btn sun settings-btn" aria-label="Settings" data-i18n-aria="settings" aria-expanded="false" aria-controls="settings-panel"><svg class="ico-gear" viewBox="0 0 24 24"><path fill-rule="evenodd" stroke-width="1.6" stroke-linejoin="round" d="M19.57 10.12 L22.31 10.62 L22.31 13.38 L19.57 13.88 L18.68 16.02 L20.27 18.31 L18.31 20.27 L16.02 18.68 L13.88 19.57 L13.38 22.31 L10.62 22.31 L10.12 19.57 L7.98 18.68 L5.69 20.27 L3.73 18.31 L5.32 16.02 L4.43 13.88 L1.69 13.38 L1.69 10.62 L4.43 10.12 L5.32 7.98 L3.73 5.69 L5.69 3.73 L7.98 5.32 L10.12 4.43 L10.62 1.69 L13.38 1.69 L13.88 4.43 L16.02 5.32 L18.31 3.73 L20.27 5.69 L18.68 7.98Z M15.4 12a3.4 3.4 0 1 0-6.8 0a3.4 3.4 0 1 0 6.8 0Z" /></svg><svg class="ico-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke-width="3.6" stroke-linecap="round" /></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="overlay-fail" class="overlay hidden">
+        <div class="card">
+          <div id="fail-heart" class="heart-row lost" aria-label="Out of hearts" data-i18n-aria="outOfHearts"></div>
+          <div class="btn-row">
+            <button id="btn-retry" class="round-btn huge go" aria-label="Try again" data-i18n-aria="tryAgain"><svg class="ico-restart" viewBox="0 0 24 24"><path d="M19.4 13.2a7.4 7.4 0 1 1-2.6-6.4" fill="none" stroke-width="3.2" stroke-linecap="round" /><path d="M13.1 7.4h4.6V2.8" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="overlay-noads" class="overlay hidden" role="alertdialog" aria-labelledby="noads-text">
+        <div class="card noads-card">
+          <svg class="noads-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3" /><path d="M10 9.2v5.6l4.6-2.8z" /></svg>
+          <p id="noads-text" class="noads-text" data-i18n="noAds">No ads available right now. Please try again later.</p>
+          <button id="btn-noads-ok" class="round-btn go" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+        </div>
+      </div>
+
+      <div id="ad-overlay" class="hidden"><div data-i18n="adPlaying">Ad playing…</div></div>
+    </div>
+    <div id="splash" role="status" aria-label="Loading Pencil Out!" data-i18n-aria="loading">
+      <div class="sp-stack">
+        <img class="sp-logo" src="./src/assets/game-title.png" alt="Pencil Out!" width="1061" height="500" />
+        <div class="sp-loader" aria-hidden="true"><i style="--i: 0"></i><i style="--i: 1"></i><i style="--i: 2"></i><i style="--i: 3"></i><i style="--i: 4"></i><i style="--i: 5"></i><i style="--i: 6"></i><i style="--i: 7"></i></div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
