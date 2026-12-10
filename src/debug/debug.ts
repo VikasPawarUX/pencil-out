@@ -93,7 +93,7 @@ export function installDebug(game: GameManager): void {
       `dirs ↑${m.composition.dirCounts[0]} →${m.composition.dirCounts[1]} ↓${m.composition.dirCounts[2]} ←${m.composition.dirCounts[3]}  dominant ${pct(m.composition.dominantDirPct)}\n` +
       `diversity: shape ${Math.round(m.composition.shapeDiversity)}  direction ${Math.round(m.composition.dirDiversity)}${plan ? `  focus ${plan.focusShape} ${'↑→↓←'[plan.focusDir]}` : ''}\n` +
       `validation ${l.validation === undefined ? '— (pre-v3 level)' : l.validation.length ? `FAIL: ${l.validation.join(', ')}` : 'pass'}\n` +
-      `special: ${l.mechanics?.join('+') ?? 'none'}${l.level > 0 ? `  (plan: ${mechanicsFor(l.level).join('+') || 'classic'})` : ''}${l.mechanicNotes ? `  NOTE ${l.mechanicNotes.join(', ')}` : ''}\n` +
+      `special: ${l.mechanics?.join('+') ?? 'none'}${l.level > 0 ? `  (plan: ${mechanicsFor(l.level, l.generatorVersion).join('+') || 'classic'})` : ''}${l.mechanicNotes ? `  NOTE ${l.mechanicNotes.join(', ')}` : ''}\n` +
       `regular ${sp.regular}  double-headed ${sp.double}  rubbers ${sp.rubber}  taped groups ${sp.tape}\n` +
       `escape moves: start ${sp.initialMoves}  now ${liveMoves.length} (${liveMoves.map((mv) => (st.arrows.get(mv.id)?.double ? `${mv.id}${mv.end ? '◂' : '▸'}` : String(mv.id))).join(' ')})\n` +
       `trap ends ${sp.trapEnds}  blocking rubbers ${sp.blockingRubbers}  linked tapes ${sp.linkedTapes}\n` +

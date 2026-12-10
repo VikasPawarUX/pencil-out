@@ -1,4 +1,4 @@
-import { GENERATOR_VERSION, MECHANIC_AMOUNTS, MECHANIC_MILESTONES, themeIndexForLevel } from '../config';
+import { GENERATOR_VERSION, SPECIAL_MECHANICS_GENERATOR_VERSION, STRATEGY_GENERATOR_VERSION, MECHANIC_AMOUNTS, MECHANIC_MILESTONES, themeIndexForLevel } from '../config';
 import { analyzePuzzle } from './analysis';
 import { diversityIssues, generateClassic, levelSeed, noRepeatIndex } from './generator';
 import { composition } from './shapes';
@@ -7,7 +7,8 @@ import { RUBBER_ID_BASE, buildOcc, endsOf, isRubberId, legalMoves, memberCheck, 
 import { Rng } from './rng';
 import { solve } from './solver';
 import { MECHANIC_TUTORIALS } from './tutorialLevels';
-import { ArrowDef, Cell, LevelData, Mechanic, Rubber } from './types';
+import { STRATEGY_LEVELS } from './strategyLevels';
+import { ArrowDef, Cell, LevelData, Mechanic, PuzzleStructure, Rubber } from './types';
 
 /**
  * Generator v4: special mechanics (double-headed pencils, rubbers, taped
@@ -36,7 +37,9 @@ export function mechanicTutorialAt(level: number): Mechanic | null {
 }
 
 /** Mechanics a level is planned to feature (empty = a classic level). */
-export function mechanicsFor(level: number): Mechanic[] {
+export function mechanicsFor(level: number, version = GENERATOR_VERSION): Mechanic[] {
+  const strategyMechanics = version >= STRATEGY_GENERATOR_VERSION ? STRATEGY_LEVELS[level]?.mechanics : undefined;
+  if (strategyMechanics) return [...strategyMechanics];
   const M = MECHANIC_MILESTONES;
   const intro = mechanicTutorialAt(level);
   if (intro) return [intro];
@@ -54,12 +57,17 @@ export function mechanicsFor(level: number): Mechanic[] {
 const clone = (arrows: ArrowDef[]): ArrowDef[] => arrows.map((a) => ({ ...a, cells: a.cells.map((c) => ({ ...c })) }));
 
 /** Generator v4 entry point (generateLevel dispatches here). */
-export function generateLevelV4(level: number): LevelData {
+export function generateLevelV4(
+  level: number,
+  seedOffset = 0,
+  plannedMechanics = mechanicsFor(level, SPECIAL_MECHANICS_GENERATOR_VERSION),
+  structure?: PuzzleStructure,
+): LevelData {
   const intro = mechanicTutorialAt(level);
   if (intro && mechanicSwitches[intro]) return tutorialLevel(level, intro);
-  const base = generateClassic(level);
-  const plan = mechanicsFor(level).filter((m) => mechanicSwitches[m]);
-  const out: LevelData = { ...base, generatorVersion: GENERATOR_VERSION };
+  const base = generateClassic(level, seedOffset, structure);
+  const plan = plannedMechanics.filter((m) => mechanicSwitches[m]);
+  const out: LevelData = { ...base, generatorVersion: SPECIAL_MECHANICS_GENERATOR_VERSION };
   if (!plan.length) return out;
   // A few seeded variants, first acceptable one wins: solvable, valid, and
   // (like the classic generator) never a pure one-way corridor on a big board.
@@ -111,7 +119,7 @@ function tutorialLevel(level: number, mech: Mechanic): LevelData {
     attempt: 0,
     attempts: 0,
     fallback: false,
-    generatorVersion: GENERATOR_VERSION,
+    generatorVersion: SPECIAL_MECHANICS_GENERATOR_VERSION,
     metrics,
     validation: [],
     mechanics: [mech],
@@ -137,7 +145,7 @@ interface Board {
 }
 
 function addMechanics(level: number, base: LevelData, plan: Mechanic[], variant = 0): Board {
-  const rng = new Rng(levelSeed(level, 7000 + variant, GENERATOR_VERSION));
+  const rng = new Rng(levelSeed(level, 7000 + variant, SPECIAL_MECHANICS_GENERATOR_VERSION));
   const b: Board = {
     w: base.width,
     h: base.height,

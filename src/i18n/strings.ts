@@ -5,6 +5,8 @@
  * (the type below enforces it).
  */
 const en = {
+  settingsCredit: 'Designed & developed by Vikas Pawar',
+  settingsCreditRole: 'UX Designer · Singapore',
   level: 'Level',
   levelAria: 'Level {n}',
   levelComplete: 'Level {n} Complete',
@@ -51,6 +53,8 @@ export type Strings = Record<StringKey, string>;
 const NB = ' ';
 
 const fr: Strings = {
+  settingsCredit: 'Conçu et développé par Vikas Pawar',
+  settingsCreditRole: 'Designer UX · Singapour',
   level: 'Niveau',
   levelAria: 'Niveau {n}',
   levelComplete: `Niveau {n} réussi${NB}!`,
@@ -91,6 +95,8 @@ const fr: Strings = {
 };
 
 const de: Strings = {
+  settingsCredit: 'Gestaltet und entwickelt von Vikas Pawar',
+  settingsCreditRole: 'UX-Designer · Singapur',
   level: 'Level',
   levelAria: 'Level {n}',
   levelComplete: 'Level {n} geschafft!',
@@ -131,6 +137,8 @@ const de: Strings = {
 };
 
 const es: Strings = {
+  settingsCredit: 'Diseñado y desarrollado por Vikas Pawar',
+  settingsCreditRole: 'Diseñador UX · Singapur',
   level: 'Nivel',
   levelAria: 'Nivel {n}',
   levelComplete: '¡Nivel {n} superado!',
@@ -171,6 +179,8 @@ const es: Strings = {
 };
 
 const pt: Strings = {
+  settingsCredit: 'Criado e desenvolvido por Vikas Pawar',
+  settingsCreditRole: 'Designer de UX · Singapura',
   level: 'Nível',
   levelAria: 'Nível {n}',
   levelComplete: 'Nível {n} concluído!',
@@ -211,6 +221,8 @@ const pt: Strings = {
 };
 
 const it: Strings = {
+  settingsCredit: 'Progettato e sviluppato da Vikas Pawar',
+  settingsCreditRole: 'Designer UX · Singapore',
   level: 'Livello',
   levelAria: 'Livello {n}',
   levelComplete: 'Livello {n} completato!',
@@ -251,6 +263,8 @@ const it: Strings = {
 };
 
 const nl: Strings = {
+  settingsCredit: 'Ontworpen en ontwikkeld door Vikas Pawar',
+  settingsCreditRole: 'UX-designer · Singapore',
   level: 'Level',
   levelAria: 'Level {n}',
   levelComplete: 'Level {n} voltooid!',
@@ -291,6 +305,8 @@ const nl: Strings = {
 };
 
 const id: Strings = {
+  settingsCredit: 'Dirancang dan dikembangkan oleh Vikas Pawar',
+  settingsCreditRole: 'Desainer UX · Singapura',
   level: 'Level',
   levelAria: 'Level {n}',
   levelComplete: 'Level {n} selesai!',
@@ -331,6 +347,8 @@ const id: Strings = {
 };
 
 const ms: Strings = {
+  settingsCredit: 'Direka dan dibangunkan oleh Vikas Pawar',
+  settingsCreditRole: 'Pereka UX · Singapura',
   level: 'Tahap',
   levelAria: 'Tahap {n}',
   levelComplete: 'Tahap {n} selesai!',
@@ -371,6 +389,8 @@ const ms: Strings = {
 };
 
 const sv: Strings = {
+  settingsCredit: 'Designad och utvecklad av Vikas Pawar',
+  settingsCreditRole: 'UX-designer · Singapore',
   level: 'Nivå',
   levelAria: 'Nivå {n}',
   levelComplete: 'Nivå {n} klar!',
@@ -411,6 +431,8 @@ const sv: Strings = {
 };
 
 const no: Strings = {
+  settingsCredit: 'Designet og utviklet av Vikas Pawar',
+  settingsCreditRole: 'UX-designer · Singapore',
   level: 'Nivå',
   levelAria: 'Nivå {n}',
   levelComplete: 'Nivå {n} fullført!',
@@ -451,6 +473,8 @@ const no: Strings = {
 };
 
 const da: Strings = {
+  settingsCredit: 'Designet og udviklet af Vikas Pawar',
+  settingsCreditRole: 'UX-designer · Singapore',
   level: 'Bane',
   levelAria: 'Bane {n}',
   levelComplete: 'Bane {n} klaret!',
@@ -491,6 +515,8 @@ const da: Strings = {
 };
 
 const fi: Strings = {
+  settingsCredit: 'Suunnittelu ja toteutus: Vikas Pawar',
+  settingsCreditRole: 'UX-suunnittelija · Singapore',
   level: 'Taso',
   levelAria: 'Taso {n}',
   levelComplete: 'Taso {n} läpäisty!',
@@ -531,6 +557,8 @@ const fi: Strings = {
 };
 
 const tr: Strings = {
+  settingsCredit: 'Tasarım ve geliştirme: Vikas Pawar',
+  settingsCreditRole: 'UX Tasarımcısı · Singapur',
   level: 'Seviye',
   levelAria: 'Seviye {n}',
   levelComplete: '{n}. seviye tamamlandı!',
@@ -571,6 +599,8 @@ const tr: Strings = {
 };
 
 const pl: Strings = {
+  settingsCredit: 'Projekt i realizacja: Vikas Pawar',
+  settingsCreditRole: 'Projektant UX · Singapur',
   level: 'Poziom',
   levelAria: 'Poziom {n}',
   levelComplete: 'Poziom {n} ukończony!',
@@ -611,6 +641,8 @@ const pl: Strings = {
 };
 
 const vi: Strings = {
+  settingsCredit: 'Thiết kế và phát triển bởi Vikas Pawar',
+  settingsCreditRole: 'Nhà thiết kế UX · Singapore',
   level: 'Màn',
   levelAria: 'Màn {n}',
   levelComplete: 'Đã hoàn thành màn {n}!',
@@ -651,6 +683,8 @@ const vi: Strings = {
 };
 
 const fil: Strings = {
+  settingsCredit: 'Disenyo at pagbuo ni Vikas Pawar',
+  settingsCreditRole: 'Tagadisenyo ng UX · Singapore',
   level: 'Antas',
   levelAria: 'Antas {n}',
   levelComplete: 'Natapos ang antas {n}!',
@@ -691,6 +725,8 @@ const fil: Strings = {
 };
 
 const ro: Strings = {
+  settingsCredit: 'Conceput și dezvoltat de Vikas Pawar',
+  settingsCreditRole: 'Designer UX · Singapore',
   level: 'Nivel',
   levelAria: 'Nivelul {n}',
   levelComplete: 'Nivelul {n} a fost finalizat!',
@@ -731,6 +767,8 @@ const ro: Strings = {
 };
 
 const cs: Strings = {
+  settingsCredit: 'Návrh a vývoj: Vikas Pawar',
+  settingsCreditRole: 'UX designér · Singapur',
   level: 'Úroveň',
   levelAria: 'Úroveň {n}',
   levelComplete: 'Úroveň {n} dokončena!',
@@ -771,6 +809,8 @@ const cs: Strings = {
 };
 
 const hu: Strings = {
+  settingsCredit: 'Tervezte és fejlesztette: Vikas Pawar',
+  settingsCreditRole: 'UX-tervező · Szingapúr',
   level: 'Szint',
   levelAria: '{n}. szint',
   levelComplete: 'A(z) {n}. szint teljesítve!',

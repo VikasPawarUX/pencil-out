@@ -2,6 +2,8 @@ import {
   DIFFICULTY_PROFILES,
   DifficultyProfile,
   CLASSIC_GENERATOR_VERSION,
+  SPECIAL_MECHANICS_GENERATOR_VERSION,
+  STRATEGY_GENERATOR_VERSION,
   GENERATOR_VERSION,
   GLOBAL_SEED,
   LEVEL_PLAN,
@@ -26,7 +28,8 @@ import { Grid, arrowGeometryErrors, puzzleGeometryErrors, rayCells } from './gri
 import { solve } from './solver';
 import { Rng, hashString } from './rng';
 import { TUTORIAL_LEVELS } from './tutorialLevels';
-import { generateLevelV4 } from './mechanics';
+import { generateLevelV4, mechanicsFor } from './mechanics';
+import { STRATEGY_LEVELS } from './strategyLevels';
 import { ArrowDef, Cell, DX, DY, Dir, LevelData, PuzzleMetrics, dirBetween } from './types';
 
 /**
@@ -1113,18 +1116,26 @@ export const RELAXED_ATTEMPTS = 24;
 /**
  * The puzzle for a level. Versions 1 to 3 rebuild the layouts of earlier
  * releases, which players keep for the levels they already reached there.
- * Version 4 is the v3 board plus the special mechanics (core/mechanics).
+ * Version 4 adds special mechanics. Version 5 curates a strategy progression
+ * with fixed candidate seeds, using the same rules as the rest of the game.
  */
 export function generateLevel(level: number, version: number = GENERATOR_VERSION): LevelData {
   level = Math.max(1, Math.floor(level));
   if (version === 1) return generateLevelV1(level);
   if (version === 2) return generateLevelV2(level);
-  if (version >= 4) return generateLevelV4(level);
+  if (version >= STRATEGY_GENERATOR_VERSION) {
+    const strategy = STRATEGY_LEVELS[level];
+    const layout = strategy
+      ? generateLevelV4(level, strategy.seedOffset, mechanicsFor(level, version), strategy.buildStructure)
+      : generateLevelV4(level);
+    return { ...layout, generatorVersion: STRATEGY_GENERATOR_VERSION };
+  }
+  if (version === SPECIAL_MECHANICS_GENERATOR_VERSION) return generateLevelV4(level);
   return generateClassic(level);
 }
 
 /** Generator v3: the classic board for a level (frozen; v4 builds on it). */
-export function generateClassic(level: number): LevelData {
+export function generateClassic(level: number, seedOffset = 0, structure?: PuzzleStructure): LevelData {
   level = Math.max(1, Math.floor(level));
   const tutorial = TUTORIAL_LEVELS[level];
   if (tutorial) {
@@ -1136,6 +1147,7 @@ export function generateClassic(level: number): LevelData {
   }
 
   const plan = planFor(level);
+  if (structure) plan.structure = structure;
   const p = levelParams(level, plan);
   const base = DIFFICULTY_PROFILES[plan.profile];
   const prof: DifficultyProfile = { ...base, closeOpenings: base.closeOpenings + plan.tighten, minForcedShare: base.minForcedShare + plan.tighten * 0.1 };
@@ -1149,7 +1161,7 @@ export function generateClassic(level: number): LevelData {
   const relaxedProf: DifficultyProfile = { ...prof, closeOpenings: 0 };
   const attemptOnce = (attempt: number, relaxed = false) => {
     tried++;
-    const seed = levelSeed(level, attempt);
+    const seed = levelSeed(level, attempt + seedOffset);
     const rng = new Rng(seed);
     let arrows = buildCandidate(rng, p, relaxed ? relaxedProf : prof, plan.structure, occTarget, design);
     const n0 = arrows.length;

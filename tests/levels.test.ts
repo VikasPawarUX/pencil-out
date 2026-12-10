@@ -14,6 +14,7 @@ import { simulateExtraction, solve } from '../src/core/solver';
 import { PuzzleState } from '../src/game/puzzleState';
 import { LevelData } from '../src/core/types';
 import { getDifficulty } from '../src/core/difficulty';
+import { STRATEGY_LEVELS } from '../src/core/strategyLevels';
 
 const LEVEL_COUNT = 1000;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -120,8 +121,10 @@ describe(`first ${LEVEL_COUNT} levels`, () => {
       if (levelFingerprint(generateLevel(l, 3)) !== golden.fingerprints[l - 1]) diffs.push(l);
     }
     expect(diffs).toEqual([]);
-    // Classic levels in v4 are the v3 board, untouched.
-    for (const lv of levels.filter((x) => !x.mechanics)) expect(levelFingerprint(lv)).toBe(golden.fingerprints[lv.level - 1]);
+    // Classic levels outside the v5 strategy progression reuse the v3 board.
+    for (const lv of levels.filter((x) => !x.mechanics && !STRATEGY_LEVELS[x.level])) {
+      expect(levelFingerprint(lv)).toBe(golden.fingerprints[lv.level - 1]);
+    }
   });
 
   it('generate quickly', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_HEARTS, MECHANIC_MILESTONES } from '../src/config';
+import { GENERATOR_VERSION, MAX_HEARTS, MECHANIC_MILESTONES } from '../src/config';
 import { generateLevel, levelFingerprint } from '../src/core/generator';
 import { doubleFits, mechanicTutorialAt, mechanicsFor } from '../src/core/mechanics';
 import { RUBBER_ID_BASE, buildOcc, endsOf, groupOf, isRubberId, memberCheck, rubberCells, tapeAnchor, tipRay } from '../src/core/moves';
@@ -230,7 +230,7 @@ describe('determinism, timing and saves', () => {
     const s = Object.create(SaveManager.prototype) as SaveManager;
     s.data = d;
     expect(s.generatorVersionFor(30)).toBe(3);
-    expect(s.generatorVersionFor(31)).toBe(4);
+    expect(s.generatorVersionFor(31)).toBe(GENERATOR_VERSION);
     const fresh = SaveManager.migrate({ version: 4, v3UpTo: 0, seenMechanics: ['double', 'nonsense'] });
     expect(fresh.seenMechanics).toEqual(['double']);
   });
