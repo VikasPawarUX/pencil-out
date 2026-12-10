@@ -49,6 +49,8 @@ export interface SaveData {
   v3UpTo: number;
   /** Levels already reached on the v4 puzzle set keep those layouts. */
   v4UpTo: number;
+  /** Levels already reached on the v5 puzzle set keep those layouts. */
+  v5UpTo: number;
   /**
    * Special mechanics this player has been shown the tip for. A player whose
    * early levels stay classic still gets each tip the first time a mechanic
@@ -73,6 +75,7 @@ const DEFAULTS: SaveData = {
   v2UpTo: 0,
   v3UpTo: 0,
   v4UpTo: 0,
+  v5UpTo: 0,
   seenMechanics: [],
   language: '',
   hints: START_HINTS,
@@ -142,6 +145,11 @@ export class SaveManager {
     } else if (prevVersion > 4) {
       d.v4UpTo = lvl(o.v4UpTo, 0) ?? 0;
     }
+    if (prevVersion === 5) {
+      d.v5UpTo = Math.max(d.v4UpTo, reached);
+    } else if (prevVersion > 5) {
+      d.v5UpTo = lvl(o.v5UpTo, 0) ?? 0;
+    }
     if (Array.isArray(o.seenMechanics)) {
       d.seenMechanics = o.seenMechanics.filter((m): m is Mechanic => m === 'double' || m === 'rubber' || m === 'tape');
     }
@@ -180,6 +188,7 @@ export class SaveManager {
     if (level <= this.data.v2UpTo) return 2;
     if (level <= this.data.v3UpTo) return 3;
     if (level <= this.data.v4UpTo) return 4;
+    if (level <= this.data.v5UpTo) return 5;
     return GENERATOR_VERSION;
   }
 

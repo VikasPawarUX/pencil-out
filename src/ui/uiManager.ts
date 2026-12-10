@@ -66,6 +66,12 @@ export class UIManager {
   private settingsResize: { card: HTMLElement; animation: Animation } | null = null;
 
   constructor(private readonly cb: UICallbacks) {
+    for (const button of document.querySelectorAll('.round-btn')) {
+      const dots = document.createElement('span');
+      dots.className = 'button-dots';
+      dots.setAttribute('aria-hidden', 'true');
+      button.prepend(dots);
+    }
     const heartsEl = $('hearts');
     for (let i = 0; i < MAX_HEARTS; i++) {
       const h = document.createElement('div');
@@ -372,7 +378,6 @@ export class UIManager {
     this.closeSettings();
     // The level badge and timer step aside while the win card is up.
     $('hud').classList.add('win-open');
-    $('btn-next').style.setProperty('--d', `${0.14 + 3 * 0.16 + 0.2}s`);
     $('overlay-complete').classList.remove('hidden');
     this.confetti.burst(r.stars / 3);
   }

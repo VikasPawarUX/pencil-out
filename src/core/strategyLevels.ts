@@ -4,7 +4,22 @@ interface StrategyLevel {
   seedOffset: number;
   mechanics?: readonly Mechanic[];
   buildStructure?: PuzzleStructure;
+  tighten?: number;
 }
+
+/** Screened layouts that introduce decisions before the strategy progression. */
+export const EARLY_LEVELS: Readonly<Partial<Record<number, StrategyLevel>>> = {
+  5: { seedOffset: 19200, buildStructure: 'branching', tighten: 1.25 },
+  6: { seedOffset: 10500, buildStructure: 'multi', tighten: 1.25 },
+  7: { seedOffset: 10100, buildStructure: 'open', tighten: 1.25 },
+  8: { seedOffset: 17800, buildStructure: 'single', tighten: 1.25 },
+  9: { seedOffset: 19200, buildStructure: 'branching' },
+  10: { seedOffset: 10200, buildStructure: 'multi' },
+  12: { seedOffset: 13900, buildStructure: 'branching' },
+  13: { seedOffset: 19600, buildStructure: 'multi' },
+  14: { seedOffset: 10300, buildStructure: 'branching' },
+  15: { seedOffset: 12400, buildStructure: 'chain' },
+};
 
 /**
  * Generator v5's first strategy progression, after all three mechanics have

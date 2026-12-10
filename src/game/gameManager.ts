@@ -1058,6 +1058,7 @@ export class GameManager {
       });
     }
     const camMoving = this.cam.update(dt);
+    const qualityChanged = this.sceneMgr.updateQuality(animating || camMoving, dt, this.elapsed);
     if (this.handArrow >= 0 || this.hintHandArrow >= 0) this.updateHand();
     if (this.tipArrow >= 0) this.updateBumpTip();
 
@@ -1066,12 +1067,11 @@ export class GameManager {
     const idle = this.phase !== 'paused' && !this.platform.adPlaying && this.views.size > 0;
     if (idle) for (const v of this.views.values()) v.updateIdle(dt, this.elapsed);
     this.idleFrame = !this.idleFrame;
-    if (animating || camMoving || this.needsRender || (idle && this.idleFrame)) {
+    if (qualityChanged || animating || camMoving || this.needsRender || (idle && this.idleFrame)) {
       const backdrop = this.desk.bakeIfDirty(this.sceneMgr.renderer);
       if (backdrop) this.sceneMgr.setBackdrop(backdrop);
       this.sceneMgr.render(this.cam.camera);
       this.needsRender = false;
-      if (animating && this.sceneMgr.trackFrame(dt, this.elapsed)) this.needsRender = true;
     }
   };
 

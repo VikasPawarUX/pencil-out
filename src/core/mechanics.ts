@@ -62,10 +62,11 @@ export function generateLevelV4(
   seedOffset = 0,
   plannedMechanics = mechanicsFor(level, SPECIAL_MECHANICS_GENERATOR_VERSION),
   structure?: PuzzleStructure,
+  tighten?: number,
 ): LevelData {
   const intro = mechanicTutorialAt(level);
   if (intro && mechanicSwitches[intro]) return tutorialLevel(level, intro);
-  const base = generateClassic(level, seedOffset, structure);
+  const base = generateClassic(level, seedOffset, structure, tighten);
   const plan = plannedMechanics.filter((m) => mechanicSwitches[m]);
   const out: LevelData = { ...base, generatorVersion: SPECIAL_MECHANICS_GENERATOR_VERSION };
   if (!plan.length) return out;

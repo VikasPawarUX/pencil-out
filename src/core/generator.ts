@@ -4,6 +4,7 @@ import {
   CLASSIC_GENERATOR_VERSION,
   SPECIAL_MECHANICS_GENERATOR_VERSION,
   STRATEGY_GENERATOR_VERSION,
+  EARLY_LEVELS_GENERATOR_VERSION,
   GENERATOR_VERSION,
   GLOBAL_SEED,
   LEVEL_PLAN,
@@ -27,9 +28,9 @@ import { generateLevelV2 } from './generatorV2';
 import { Grid, arrowGeometryErrors, puzzleGeometryErrors, rayCells } from './grid';
 import { solve } from './solver';
 import { Rng, hashString } from './rng';
-import { TUTORIAL_LEVELS } from './tutorialLevels';
+import { EARLY_DEPENDENCY_BOARD, TUTORIAL_LEVELS } from './tutorialLevels';
 import { generateLevelV4, mechanicsFor } from './mechanics';
-import { STRATEGY_LEVELS } from './strategyLevels';
+import { EARLY_LEVELS, STRATEGY_LEVELS } from './strategyLevels';
 import { ArrowDef, Cell, DX, DY, Dir, LevelData, PuzzleMetrics, dirBetween } from './types';
 
 /**
@@ -1117,25 +1118,33 @@ export const RELAXED_ATTEMPTS = 24;
  * The puzzle for a level. Versions 1 to 3 rebuild the layouts of earlier
  * releases, which players keep for the levels they already reached there.
  * Version 4 adds special mechanics. Version 5 curates a strategy progression
- * with fixed candidate seeds, using the same rules as the rest of the game.
+ * with fixed candidate seeds. Version 6 revises the early progression.
  */
 export function generateLevel(level: number, version: number = GENERATOR_VERSION): LevelData {
   level = Math.max(1, Math.floor(level));
   if (version === 1) return generateLevelV1(level);
   if (version === 2) return generateLevelV2(level);
   if (version >= STRATEGY_GENERATOR_VERSION) {
-    const strategy = STRATEGY_LEVELS[level];
-    const layout = strategy
-      ? generateLevelV4(level, strategy.seedOffset, mechanicsFor(level, version), strategy.buildStructure)
+    const early = version >= EARLY_LEVELS_GENERATOR_VERSION;
+    if (early && level === EARLY_DEPENDENCY_BOARD.level) {
+      const { width, height, arrows } = EARLY_DEPENDENCY_BOARD;
+      const plan = { ...planFor(level), structure: 'multi' as const };
+      const copy = arrows.map((a) => ({ ...a, cells: a.cells.map((c) => ({ ...c })) }));
+      const layout = finalize(level, { ...getDifficulty(level), width, height }, plan, copy, 0, 0, 0, false);
+      return { ...layout, generatorVersion: EARLY_LEVELS_GENERATOR_VERSION };
+    }
+    const candidate = (early ? EARLY_LEVELS[level] : undefined) ?? STRATEGY_LEVELS[level];
+    const layout = candidate
+      ? generateLevelV4(level, candidate.seedOffset, mechanicsFor(level, version), candidate.buildStructure, candidate.tighten)
       : generateLevelV4(level);
-    return { ...layout, generatorVersion: STRATEGY_GENERATOR_VERSION };
+    return { ...layout, generatorVersion: early ? EARLY_LEVELS_GENERATOR_VERSION : STRATEGY_GENERATOR_VERSION };
   }
   if (version === SPECIAL_MECHANICS_GENERATOR_VERSION) return generateLevelV4(level);
   return generateClassic(level);
 }
 
 /** Generator v3: the classic board for a level (frozen; v4 builds on it). */
-export function generateClassic(level: number, seedOffset = 0, structure?: PuzzleStructure): LevelData {
+export function generateClassic(level: number, seedOffset = 0, structure?: PuzzleStructure, tighten?: number): LevelData {
   level = Math.max(1, Math.floor(level));
   const tutorial = TUTORIAL_LEVELS[level];
   if (tutorial) {
@@ -1148,6 +1157,7 @@ export function generateClassic(level: number, seedOffset = 0, structure?: Puzzl
 
   const plan = planFor(level);
   if (structure) plan.structure = structure;
+  if (tighten !== undefined) plan.tighten = tighten;
   const p = levelParams(level, plan);
   const base = DIFFICULTY_PROFILES[plan.profile];
   const prof: DifficultyProfile = { ...base, closeOpenings: base.closeOpenings + plan.tighten, minForcedShare: base.minForcedShare + plan.tighten * 0.1 };

@@ -52,6 +52,20 @@ export const TUTORIAL_LEVELS: Record<number, TutorialLevel> = {
   },
 };
 
+/** V6 level 4. Two paths converge before the final pencil can leave. */
+export const EARLY_DEPENDENCY_BOARD = {
+  level: 4,
+  width: 5,
+  height: 5,
+  arrows: [
+    arrow(0, 1, [[0, 0], [1, 0], [2, 0]]),
+    arrow(1, 0, [[4, 2], [4, 1], [4, 0]]),
+    arrow(2, 2, [[0, 3], [0, 2], [1, 2], [2, 2]]),
+    arrow(3, 4, [[3, 3], [3, 2], [3, 1], [2, 1]]),
+    arrow(4, 3, [[2, 4], [2, 3]]),
+  ],
+};
+
 /**
  * Generator v4: one small, deliberate board per special mechanic, played at
  * that mechanic's MECHANIC_MILESTONES intro level. Each teaches one idea:

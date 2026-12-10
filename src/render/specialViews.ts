@@ -141,20 +141,26 @@ function rubberMaterial(): THREE.MeshBasicMaterial {
     sh.uniforms.uPink = { value: pink };
     sh.uniforms.uBlue = { value: blue };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float ru;\nvarying float vRu;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRu = ru;');
+      .replace('#include <common>', '#include <common>\nattribute float ru;\nvarying float vRu, vRubberTop;\nvarying vec2 vRubberPosition;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRu = ru;\nvRubberTop = normal.y;\nvRubberPosition = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uPink;\nuniform vec3 uBlue;\nvarying float vRu;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uPink;\nuniform vec3 uBlue;\nvarying float vRu, vRubberTop;\nvarying vec2 vRubberPosition;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 float w = fwidth(vRu);
 float side = smoothstep(${RUBBER_SPLIT.toFixed(3)} - w, ${RUBBER_SPLIT.toFixed(3)} + w, vRu);
 float groove = 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.012 + w, abs(vRu - ${RUBBER_SPLIT.toFixed(3)})));
-diffuseColor.rgb *= mix(uPink, uBlue, side) * groove;`,
+// Use local board units so every obstacle size has the same stripe spacing.
+float stripeCoord = (vRubberPosition.y + vRubberPosition.x * 0.42) / 0.1;
+float stripeAA = min(0.24, fwidth(stripeCoord));
+float stripe = 1.0 - smoothstep(0.24 - stripeAA, 0.24 + stripeAA, abs(fract(stripeCoord) - 0.5));
+float hatch = stripe * smoothstep(0.55, 0.98, vRubberTop) * (1.0 - smoothstep(0.18, 0.42, fwidth(stripeCoord)));
+vec3 ink = mix(uPink, uBlue, side);
+diffuseColor.rgb *= mix(ink, vec3(1.0), 0.17 * hatch) * groove;`,
       );
   };
-  m.customProgramCacheKey = () => 'rubber-split';
+  m.customProgramCacheKey = () => 'rubber-split-hatch';
   return m;
 }
 let shadowMat: THREE.MeshBasicMaterial | null = null;

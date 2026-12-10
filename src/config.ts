@@ -7,7 +7,8 @@
 // so changing it would change every puzzle.
 export const GLOBAL_SEED = 'ArrowOut3D::global::2026';
 export const STRATEGY_GENERATOR_VERSION = 5;
-export const GENERATOR_VERSION = STRATEGY_GENERATOR_VERSION;
+export const EARLY_LEVELS_GENERATOR_VERSION = 6;
+export const GENERATOR_VERSION = EARLY_LEVELS_GENERATOR_VERSION;
 export const SPECIAL_MECHANICS_GENERATOR_VERSION = 4;
 /**
  * The classic layouts (generator v3) are frozen: version 4 builds every level
@@ -101,8 +102,9 @@ export const SAVE_KEY = 'arrowout3d.save';
  * 3: adds `v2UpTo` (levels kept on generator v2 for players who reached them there).
  * 4: adds `v3UpTo` (levels kept on generator v3) and `seenMechanics`.
  * 5: adds `v4UpTo` so already-reached levels retain their v4 layout.
+ * 6: adds `v5UpTo` so already-reached levels retain their v5 layout.
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // ------------------------------------------------------------------ level design
 // Everything that shapes puzzle difficulty lives here so it can be tuned after

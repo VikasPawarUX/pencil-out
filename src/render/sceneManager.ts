@@ -2,18 +2,23 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LIGHT_DIR } from './light';
 
+const PIXEL_BUDGET = 3_500_000;
+const QUALITY_SAMPLE_FRAMES = 40;
+const QUALITY_SETTLE_SECONDS = 0.6;
+
 /**
  * Renderer, soft studio lighting and adaptive quality. The desk backdrop is baked by DeskScene.
- * Quality changes only affect pixel ratio and shadow resolution, never layout.
+ * The drawing buffer is independent of the board's CSS size and layout.
  */
 export class SceneManager {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly key: THREE.DirectionalLight;
-  private qualityLevel: number;
-  private readonly maxDpr: number;
-  private frameTimes: number[] = [];
-  private lastQualityChange = 0;
+  private targetDpr = 1;
+  private motionFloorDpr = 1;
+  private frameCount = 0;
+  private frameTimeSum = 0;
+  private lastMotionAt = -Infinity;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: true });
@@ -27,11 +32,6 @@ export class SceneManager {
     this.renderer.shadowMap.enabled = false;
     // PCF with a small radius: soft edge, but defined shape (PCFSoft was too blurry).
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-    const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-    this.maxDpr = Math.min(window.devicePixelRatio || 1, coarse ? 2 : 2);
-    // 2 = high, 1 = medium, 0 = low
-    this.qualityLevel = coarse && (navigator.hardwareConcurrency || 4) <= 4 ? 1 : 2;
 
     // Studio look: a soft procedural room environment for gentle reflections
     // and clearcoat sheen, a key light from the upper-left with soft shadows,
@@ -62,41 +62,46 @@ export class SceneManager {
     const fill = new THREE.DirectionalLight(0xe8f4ff, 0.22);
     fill.position.set(6, 6, 8);
     this.scene.add(fill);
-
-
-
-    this.applyQuality();
   }
 
   resize(w: number, h: number): void {
-    this.renderer.setSize(w, h, false);
+    // Phones can afford a higher density than larger viewports. Cap the
+    // backing buffer by total pixels so landscape and tablets stay bounded.
+    const compact = Math.min(w, h) <= 600 || matchMedia('(pointer: coarse)').matches;
+    const budgetDpr = Math.sqrt(PIXEL_BUDGET / Math.max(1, w * h));
+    const nativeDpr = window.devicePixelRatio || 1;
+    // Give compact embedded views clean edges even if they report a 1× DPR.
+    const preferredDpr = compact ? Math.max(1.5, nativeDpr) : nativeDpr;
+    this.targetDpr = Math.min(preferredDpr, compact ? 3 : 2, Math.max(1, budgetDpr));
+    this.motionFloorDpr = Math.min(this.targetDpr, compact ? 2 : 1);
+    this.frameCount = 0;
+    this.frameTimeSum = 0;
+    this.renderer.setDrawingBufferSize(w, h, this.targetDpr);
   }
 
-  private applyQuality(): void {
-    const dpr = [1, Math.min(this.maxDpr, 1.5), this.maxDpr][this.qualityLevel];
-    this.renderer.setPixelRatio(dpr);
-    const size = [512, 1024, 2048][this.qualityLevel];
-    if (this.key.shadow.mapSize.x !== size) {
-      this.key.shadow.mapSize.set(size, size);
-      this.key.shadow.map?.dispose();
-      this.key.shadow.map = null as unknown as THREE.WebGLRenderTarget;
-      this.renderer.shadowMap.needsUpdate = true;
-    }
-  }
-
-  /** Tracks frame times while animating; steps quality down if consistently slow. */
-  trackFrame(dt: number, now: number): boolean {
-    this.frameTimes.push(dt);
-    if (this.frameTimes.length < 90) return false;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes.length = 0;
-    if (avg > 1 / 45 && this.qualityLevel > 0 && now - this.lastQualityChange > 3) {
-      this.qualityLevel--;
-      this.lastQualityChange = now;
-      this.applyQuality();
+  /** Scale down only for sustained motion, then restore detail on the settled board. */
+  updateQuality(moving: boolean, dt: number, now: number): boolean {
+    const current = this.renderer.getPixelRatio();
+    if (!moving) {
+      if (now - this.lastMotionAt < QUALITY_SETTLE_SECONDS) return false;
+      this.frameCount = 0;
+      this.frameTimeSum = 0;
+      if (current === this.targetDpr) return false;
+      this.renderer.setPixelRatio(this.targetDpr);
       return true;
     }
-    return false;
+
+    this.lastMotionAt = now;
+    if (current <= this.motionFloorDpr || dt <= 0) return false;
+    this.frameTimeSum += dt;
+    this.frameCount++;
+    if (this.frameCount < QUALITY_SAMPLE_FRAMES) return false;
+    const average = this.frameTimeSum / this.frameCount;
+    this.frameTimeSum = 0;
+    this.frameCount = 0;
+    if (average <= 1 / 42) return false;
+    this.renderer.setPixelRatio(Math.max(this.motionFloorDpr, current - 0.5));
+    return true;
   }
 
   /** Static backdrop behind everything (the baked desk). */
