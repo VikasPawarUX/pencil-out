@@ -80,10 +80,10 @@ const ROWS = `
 18 | Every end counts | 6x6 plus | 8-8 | 4 | 2 1 1 1 | 0 | 12 | DD,TD,HE
 19 | Rubber corridor | 6x6 U | 7-7 | 4 | 2 2 0 1 | 1 | 8 | DR,HD
 20 | Open the Portal Lane | 6x5 L | 6-6 | 4 | 0 0 1 1 1 | 0 | 7 | HT,GB
-21 | The ghost waits its turn | 6x6 stairs | 6-6 | 4 | 0 0 0 0 1 | 0 | 7 | GD,GB
+21 | The ghost waits its turn | 6x6 H | 7-8 | 4 | 0 0 0 0 1 | 0 | 10 | GD,GB
 22 | A double frees the ghost | 6x6 T | 7-7 | 4 | 1 1 0 0 1 | 0 | 8 | DG,DR
 23 | The ghost takes the portal | 6x6 notch | 7-7 | 4 | 0 0 0 1 1 | 1 | 8 | GH
-24 | A ghost and a pair | 6x6 rect | 7-7 | 4 | 0 0 1 0 1 | 0 | 8 | GT
+24 | A ghost and a pair | 6x6 diamond | 7-8 | 4 | 1 0 1 0 1 | 0 | 11.5 | GT,DG
 25 | Breather: a hole and a pair | 5x5 plus | 6-6 | 4 | 0 0 1 1 0 | 0 | 6 | HT
 26 | The tempting end | 6x6 L | 7-7 | 4 | 2 0 0 1 0 | 1 | 9 | HD,DX
 27 | The ghost in the doorway | 6x6 U | 7-7 | 4 | 1 1 0 1 1 | 1 | 9 | GB,HR
@@ -134,7 +134,7 @@ const ROWS = `
 72 | Pairs of pairs | 7x6 T | 10-10 | 4 | 1 0 2 1 0 | 2 | 18 | TT,HT
 73 | Double trouble | 6x6 L | 9-9 | 4 | 2 1 0 2 0 | 3 | 18 | DX,HD
 74 | Ghosts behind doubles | 7x7 stairs | 10-10 | 4 | 2 1 0 1 2 | 3 | 18.5 | DG,GG,HD
-75 | Showcase: hole relay | 7x7 diamond | 10-10 | 4 | 1 1 0 3 1 | 3 | 19 | HE,HX,GH
+75 | Showcase: hole relay | 7x7 diamond | 10-10 | 4 | 1 1 0 3 1 | 3 | 15 | HE,HX,GH
 76 | Pair behind a rubber wall | 6x7 L | 10-10 | 4 | 2 2 1 0 1 | 0 | 18 | DR,TD,DG
 77 | Three holes, one pair | 7x7 H | 10-10 | 4 | 0 0 1 3 0 | 3 | 19 | HT,HX
 78 | The tempting pair | 6x6 rect | 10-10 | 4 | 1 1 1 1 0 | 3 | 19 | HT,HX,DR
@@ -166,9 +166,21 @@ const ROWS = `
  * Levels without holes, where no clear move can lose, so the order is where
  * the thinking is: each must be a real chain, not a pile of pencils that
  * leave in any order. At most this many winning move orders. Levels 4-9 come
- * before portals; 18 (hand-edited, with one portal) must stay a tight chain too.
+ * before portals; 18 (hand-edited, with one portal) must stay a tight chain too. Level 21 uses the same gate to reinforce ghosts.
+ * Level 79 (audited Dec 2026) had over 3,000 winning orders: capped at 300.
  */
-export const EARLY_ORDER_CAP: Readonly<Record<number, number>> = { 4: 6, 5: 8, 7: 6, 8: 10, 9: 6, 18: 6 };
+/**
+ * Levels rebuilt after an audit found too many pencils pointing at open
+ * space (Dec 2026). On these, no pencil may be loose (free from the start
+ * and in nobody's way), and at most this share of pencils may have a clear
+ * path at the start.
+ */
+export const TIGHT_LEVELS: Readonly<Record<number, number>> = {
+  26: 0.4, 27: 0.4, 33: 0.4, 34: 0.4, 38: 0.4, 50: 0.4, 53: 0.4,
+  56: 0.4, 61: 0.4, 75: 0.4, 79: 0.4, 83: 0.4, 99: 0.4,
+};
+
+export const EARLY_ORDER_CAP: Readonly<Record<number, number>> = { 4: 6, 5: 8, 7: 6, 8: 10, 9: 6, 18: 6, 21: 4, 79: 300 };
 
 /**
  * Boards stay small, so thinking can't climb as fast late on: targets past 14

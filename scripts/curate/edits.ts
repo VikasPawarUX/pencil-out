@@ -14,6 +14,8 @@ export interface LevelEdit {
   add: ArrowDef[];
   /** Hand-placed portals, replacing any the plan row would grow. */
   holes?: PencilHole[];
+  trimLeft?: number;
+  boardMask?: string[];
 }
 
 export const LEVEL_EDITS: Record<number, LevelEdit> = {
@@ -39,5 +41,20 @@ export const LEVEL_EDITS: Record<number, LevelEdit> = {
     grow: [7, 7],
     add: [{ id: 7, color: 3, dir: 2, cells: [{ x: 0, y: 2 }, { x: 0, y: 3 }] }],
     holes: [{ entrance: { x: 0, y: 1 }, exit: { x: 2, y: 4 } }],
+  },
+  // Fill the bottom row of the U's notch, beside the portal, so that row
+  // runs unbroken across the board.
+  27: {
+    seed: 3963934948,
+    grow: [7, 7],
+    add: [],
+    boardMask: ['##..##', '##..##', '######', '######', '######', '######'],
+  },
+  // Cut the unused two-by-three corner below the green pencil.
+  23: {
+    seed: 1870116457,
+    grow: [7, 7],
+    add: [],
+    boardMask: ['..####', '######', '######', '..####', '..###.', '..###.'],
   },
 };

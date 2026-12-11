@@ -26,7 +26,8 @@ import { RUBBER_ID_BASE, tapeAnchor } from '../../src/core/moves';
 import { Rng, hashString } from '../../src/core/rng';
 import { MECHANIC_TUTORIALS, TUTORIAL_LEVELS } from '../../src/core/tutorialLevels';
 import { DX, DY, type ArrowDef, type Cell, type Dir, type PencilHole, type Rubber } from '../../src/core/types';
-import { EARLY_ORDER_CAP, PLAN, type Shape, type Slot } from './plan';
+import { EARLY_ORDER_CAP, PLAN, TIGHT_LEVELS, type Shape, type Slot } from './plan';
+import { blockerGraph } from '../../src/core/analysis';
 import { HOLE_TUTORIAL } from '../../src/levels/holeTutorial';
 import { RUBBER_TUTORIAL } from '../../src/levels/rubberTutorial';
 import { TAPE_TUTORIAL } from '../../src/levels/tapeTutorial';
@@ -253,6 +254,27 @@ export function interest(r: LevelReport, slot: Slot): number {
   );
 }
 
+/**
+ * Pencils with a clear path at the start (ghosts excluded: they are locked),
+ * and loose ones: clear, in nobody's way, and not part of a ghost or taped
+ * pair, so taking them never matters.
+ */
+export function looseness(b: CheckBoard): { free: number; loose: number } {
+  const g = blockerGraph(b.width, b.height, b.arrows as ArrowDef[], b.rubbers ?? [], b.holes ?? []);
+  const holdsBack = new Set<number>();
+  for (const bs of g.values()) for (const id of bs) holdsBack.add(id);
+  const paired = new Set<number>();
+  for (const a of b.arrows) if (a.ghostFrom !== undefined) { paired.add(a.id); paired.add(a.ghostFrom); }
+  let free = 0;
+  let loose = 0;
+  for (const a of b.arrows) {
+    const clear = !(g.get(a.id) ?? []).length;
+    if (clear && a.ghostFrom === undefined) free++;
+    if (clear && !holdsBack.has(a.id) && !paired.has(a.id) && a.tape === undefined) loose++;
+  }
+  return { free, loose };
+}
+
 /** Quality gates: a board must pass all of them to ship. */
 export function gateIssues(r: LevelReport, b: CheckBoard, slot: Slot): string[] {
   const out: string[] = [];
@@ -283,6 +305,12 @@ export function gateIssues(r: LevelReport, b: CheckBoard, slot: Slot): string[] 
   // The opening: never a wall of free moves.
   if (r.startSafe > Math.max(2, Math.ceil(r.startTargets * (slot.level < 10 ? 0.5 : 0.34)))) out.push(`opening ${r.startSafe}/${r.startTargets}`);
   if (slot.traps && r.trapPositions < slot.traps) out.push(`traps ${r.trapPositions}`);
+  const freeCap = TIGHT_LEVELS[slot.level];
+  if (freeCap !== undefined) {
+    const { free, loose } = looseness(b);
+    if (loose > 0) out.push(`${loose} loose pencil${loose > 1 ? 's' : ''}`);
+    if (free > Math.floor(n * freeCap)) out.push(`${free} of ${n} pencils clear at the start`);
+  }
   const orderCap = EARLY_ORDER_CAP[slot.level];
   if (orderCap !== undefined && r.solutions > orderCap) out.push(`order barely matters (${r.solutions} winning orders)`);
   // The level is about its focus interactions, and mechanics must work on each other.
@@ -434,14 +462,19 @@ export function curate(slot: Slot, budget = 60): { level: CuratedLevel; report: 
   if (edit) {
     const c = growCandidate({ ...slot, pencils: edit.grow, ...(edit.holes ? { holes: 0 } : {}) }, edit.seed);
     if (!c) throw new Error(`level ${slot.level}: the edit's seed no longer grows a board`);
+    const trimLeft = edit.trimLeft ?? 0;
+    const shift = <T extends Cell>(cell: T): T => ({ ...cell, x: cell.x - trimLeft });
     const b: CheckBoard = {
       ...c.b,
-      arrows: [...c.b.arrows, ...edit.add.map((a) => ({ ...a, cells: a.cells.map((x) => ({ ...x })) }))],
-      ...(edit.holes ? { holes: edit.holes.map((h) => ({ entrance: { ...h.entrance }, exit: { ...h.exit } })) } : {}),
+      width: c.b.width - trimLeft,
+      arrows: [...c.b.arrows, ...edit.add].map((a) => ({ ...a, cells: a.cells.map(shift) })),
+      rubbers: c.b.rubbers?.map(shift),
+      holes: (edit.holes ?? c.b.holes)?.map((h) => ({ entrance: shift(h.entrance), exit: shift(h.exit) })),
     };
     const r = checkLevel(b);
     const level: CuratedLevel = {
-      level: slot.level, idea: slot.idea, width: slot.w, height: slot.h, boardMask: c.mask,
+      level: slot.level, idea: slot.idea, width: b.width, height: b.height,
+      boardMask: edit.boardMask ?? c.mask?.map((row) => row.slice(trimLeft)),
       arrows: b.arrows as ArrowDef[], rubbers: (b.rubbers ?? []) as Rubber[], holes: (b.holes ?? []) as PencilHole[],
       breather: slot.breather, showcase: slot.showcase, seed: edit.seed, candidates: 1,
     };
