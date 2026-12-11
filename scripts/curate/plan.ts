@@ -66,7 +66,7 @@ const ROWS = `
 4 | Choose the open end | 5x5 rect | 5-5 | 4 | 1 0 0 0 | 0 | 5.5 | -
 5 | Two doubles, one waits for the other | 5x6 L | 6-6 | 4 | 2 0 0 0 | 0 | 7.3 | DD
 6 | Rubbers block the way for good | hand:rubber
-7 | A rubber shuts one end | 5x5 notch | 6-6 | 4 | 1 1 0 0 | 0 | 5 | DR
+7 | A rubber shuts one end | 5x5 notch | 7-7 | 4 | 1 1 0 0 | 0 | 10.4 | DR
 8 | Two rubbers, two doubles | 6x5 rect | 7-7 | 4 | 2 2 0 0 | 0 | 9.5 | DR,DD
 9 | The far end | 5x6 stairs | 6-6 | 4 | 2 1 0 0 | 0 | 7.8 | DR,DD
 10 | In one hole, out the other | hand:hole
@@ -77,7 +77,7 @@ const ROWS = `
 15 | Taped pencils move together | hand:tape
 16 | Half a pair is not enough | 5x5 rect | 5-5 | 4 | 0 0 1 0 | 0 | 5.5 | TP
 17 | Two holes | 6x6 notch | 6-7 | 4 | 1 1 0 2 | 1 | 8 | HX,HR
-18 | Every end counts | 6x6 plus | 7-7 | 4 | 2 1 1 0 | 0 | 7.5 | DD,TD
+18 | Every end counts | 6x6 plus | 8-8 | 4 | 2 1 1 1 | 0 | 12 | DD,TD,HE
 19 | Rubber corridor | 6x6 U | 7-7 | 4 | 2 2 0 1 | 1 | 8 | DR,HD
 20 | Open the Portal Lane | 6x5 L | 6-6 | 4 | 0 0 1 1 1 | 0 | 7 | HT,GB
 21 | The ghost waits its turn | 6x6 stairs | 6-6 | 4 | 0 0 0 0 1 | 0 | 7 | GD,GB
@@ -163,11 +163,12 @@ const ROWS = `
 `;
 
 /**
- * Before portals (levels 4-9) a level must be a real chain, not a pile of
- * pencils that leave in any order: at most this many winning move orders.
- * Without holes no clear move can lose, so the order is where the thinking is.
+ * Levels without holes, where no clear move can lose, so the order is where
+ * the thinking is: each must be a real chain, not a pile of pencils that
+ * leave in any order. At most this many winning move orders. Levels 4-9 come
+ * before portals; 18 (hand-edited, with one portal) must stay a tight chain too.
  */
-export const EARLY_ORDER_CAP: Readonly<Record<number, number>> = { 4: 6, 5: 8, 7: 6, 8: 10, 9: 6 };
+export const EARLY_ORDER_CAP: Readonly<Record<number, number>> = { 4: 6, 5: 8, 7: 6, 8: 10, 9: 6, 18: 6 };
 
 /**
  * Boards stay small, so thinking can't climb as fast late on: targets past 14

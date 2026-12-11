@@ -1,6 +1,7 @@
 import { StickerConfetti } from './stickerConfetti';
 import { MAX_HEARTS } from '../config';
 import { formatTime } from '../game/rating';
+import { CHEER_KEYS, pickCheer } from './cheers';
 import { LANGUAGES, language, onLanguageChange, t, type LangCode } from '../i18n';
 
 /** Toast text: a fixed string, or a function so it can follow language changes. */
@@ -59,6 +60,9 @@ export class UIManager {
   /** Remembered so text can be re-rendered when the language changes. */
   private level = 1;
   private resultLevel = 1;
+  /** Win card title: index of the last cheer shown (-1: none yet), and whether it was the final level's title. */
+  private cheer = -1;
+  private finalTitle: number | null = null;
   private stars = 0;
   private hintCount = 0;
   /** The settings button whose card currently shows the settings panel. */
@@ -169,7 +173,7 @@ export class UIManager {
     }
     this.setLevel(this.level);
     this.setHintBadge(this.hintCount);
-    $('result-title').textContent = t('levelComplete', { n: this.resultLevel });
+    this.renderResultTitle();
     $('complete-stars').setAttribute('aria-label', t('starsEarned', { n: this.stars }));
     // The current language on the settings chip, and in the list.
     const cur = LANGUAGES.find((l) => l.code === language()) ?? LANGUAGES[0];
@@ -362,13 +366,26 @@ export class UIManager {
     $('stat-hearts').textContent = `${r.hearts}/${MAX_HEARTS}`;
     $('new-best').classList.toggle('hidden', !r.newBest);
     this.resultLevel = r.level;
-    $('result-title').textContent = !hasNext && finalOf ? t('allLevelsComplete', { n: finalOf }) : t('levelComplete', { n: r.level });
+    // A random cheer (never the same twice in a row); the last level keeps its own title.
+    this.finalTitle = !hasNext && finalOf ? finalOf : null;
+    if (this.finalTitle === null) this.cheer = pickCheer(this.cheer);
+    this.renderResultTitle();
     this.closeSettings();
-    // The level badge and hearts step aside while the win card is up.
+    // The hearts step aside while the win card is up; the level badge stays, behind it.
     $('hud').classList.add('win-open');
     $('btn-next').classList.toggle('hidden', !hasNext);
     $('overlay-complete').classList.remove('hidden');
     this.confetti.burst(r.stars / 3);
+    // A light drizzle keeps going while the card stays up.
+    this.confetti.startDrizzle();
+  }
+
+  /** The win card title in the current language; screen readers also hear which level it was. */
+  private renderResultTitle(): void {
+    const el = $('result-title');
+    const cheer = this.cheer >= 0 ? t(CHEER_KEYS[this.cheer]) : t('levelComplete', { n: this.resultLevel });
+    el.textContent = this.finalTitle !== null ? t('allLevelsComplete', { n: this.finalTitle }) : cheer;
+    el.setAttribute('aria-label', this.finalTitle !== null ? el.textContent : `${cheer} ${t('levelComplete', { n: this.resultLevel })}`);
   }
 
   showFail(): void {
@@ -399,6 +416,9 @@ export class UIManager {
       return;
     }
     ov.classList.add('closing');
+    this.confetti.stopDrizzle();
+    // The finished level's badge leaves with the card, so the next number only appears with its board.
+    $('hud').classList.add('win-closing');
     window.setTimeout(() => {
       ov.classList.add('hidden');
       ov.classList.remove('closing');
@@ -408,7 +428,8 @@ export class UIManager {
 
   hideOverlays(): void {
     this.closeSettings();
-    $('hud').classList.remove('win-open');
+    this.confetti.stopDrizzle();
+    $('hud').classList.remove('win-open', 'win-closing');
     for (const id of ['overlay-pause', 'overlay-complete', 'overlay-fail', 'overlay-noads']) $(id).classList.add('hidden');
   }
 
@@ -421,8 +442,8 @@ export class UIManager {
     this.toast.classList.remove('anchored', 'banner');
     this.toast.style.left = this.toast.style.top = '';
     this.toastText = text;
-    this.renderToastText();
     this.toast.classList.remove('hidden');
+    this.renderToastText();
     // Restart the entry animation.
     this.toast.style.animation = 'none';
     void this.toast.offsetWidth;
@@ -432,12 +453,47 @@ export class UIManager {
 
   private renderToastText(): void {
     this.toast.textContent = typeof this.toastText === 'function' ? this.toastText() : this.toastText;
+    this.fitToast();
+  }
+
+  /**
+   * Hug wrapped text. A wrapping box keeps its full max-width even when its
+   * (balanced) lines end well short of it, leaving an empty strip on the
+   * right; CSS can't shrink it, so measure the longest line and narrow the
+   * box to it. Re-run whenever the text, the tip style or the screen width changes.
+   */
+  private fitKey = '';
+  private fitToast(force = false): void {
+    const t = this.toast;
+    const key = `${t.textContent}|${t.className}|${window.innerWidth}`;
+    if (!force && key === this.fitKey) return;
+    this.fitKey = key;
+    t.style.width = t.style.textWrap = '';
+    if (t.classList.contains('hidden') || !t.textContent) return;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    const lines = [...range.getClientRects()];
+    if (lines.length < 2) return; // one line already hugs its text
+    const textRight = Math.max(...lines.map((l) => l.right));
+    const box = t.getBoundingClientRect();
+    // Measured on screen, where the entry animation may still be scaling
+    // the bubble: convert back to layout pixels.
+    const scale = box.width / t.offsetWidth || 1;
+    const cs = getComputedStyle(t);
+    const slack = (box.right - textRight) / scale - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+    if (slack < 2) return;
+    t.style.boxSizing = 'border-box';
+    // Keep the balanced line breaks just measured: re-balancing at the
+    // narrower width would shorten the lines and open the gap again.
+    t.style.textWrap = 'wrap';
+    t.style.width = `${Math.ceil(t.offsetWidth - slack) + 1}px`;
   }
 
   /** A short-lived speech bubble whose pointer touches (x, y). */
   showTipAt(text: Text, x: number, y: number, ms: number): void {
     this.showToast(text, ms);
     this.toast.classList.add('anchored');
+    this.fitToast();
     this.placeTip(x, y);
   }
 
@@ -448,11 +504,13 @@ export class UIManager {
   showTip(text: Text): void {
     this.showToast(text, 0);
     this.toast.classList.add('anchored', 'banner');
+    this.fitToast();
     this.placeBanner();
   }
 
   /** Centre the teaching banner under the level badge and hearts. */
   private placeBanner(): void {
+    this.fitToast();
     const r = $('level-label').getBoundingClientRect();
     const hearts = $('hearts').getBoundingClientRect();
     const m = 12;
@@ -469,6 +527,7 @@ export class UIManager {
       this.placeBanner();
       return;
     }
+    this.fitToast();
     const w = this.toast.offsetWidth;
     const m = 12;
     const cx = Math.max(m + w / 2, Math.min(window.innerWidth - m - w / 2, x));

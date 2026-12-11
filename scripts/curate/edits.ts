@@ -1,9 +1,10 @@
-import type { ArrowDef } from '../../src/core/types';
+import type { ArrowDef, PencilHole } from '../../src/core/types';
 
 /**
  * Hand edits to generated levels, kept here so a rebuild reproduces them.
  * The board is regrown from `seed` with the plan row's recipe, using `grow`
- * pencils instead of the row's count, then `add` goes on top. The finished
+ * pencils (and no portals) instead of the row's counts, then `add` and
+ * `holes` go on top. The finished
  * board must still pass every gate for its plan row (whose pencil count
  * includes the added ones).
  */
@@ -11,6 +12,8 @@ export interface LevelEdit {
   seed: number;
   grow: [number, number];
   add: ArrowDef[];
+  /** Hand-placed portals, replacing any the plan row would grow. */
+  holes?: PencilHole[];
 }
 
 export const LEVEL_EDITS: Record<number, LevelEdit> = {
@@ -20,6 +23,21 @@ export const LEVEL_EDITS: Record<number, LevelEdit> = {
   7: {
     seed: 72368470,
     grow: [5, 5],
-    add: [{ id: 5, color: 2, dir: 0, cells: [{ x: 4, y: 2 }, { x: 4, y: 1 }] }],
+    add: [
+      { id: 5, color: 2, dir: 0, cells: [{ x: 4, y: 2 }, { x: 4, y: 1 }] },
+      // The decoy: an L-shaped pencil in the empty bottom-left corner, aimed up
+      // the open left column. It looks like a free first move, but the red
+      // pencil at the top of that column only leaves late in the chain.
+      { id: 6, color: 3, dir: 0, cells: [{ x: 1, y: 4 }, { x: 0, y: 4 }, { x: 0, y: 3 }, { x: 0, y: 2 }] },
+    ],
+  },
+  // A portal between the top-left corner and the gap beside the rubber, plus
+  // a short pencil in the left column aimed down at the rubber. Opening the
+  // portal early wastes it: it is the way out for a pencil that needs it later.
+  18: {
+    seed: 3596870056,
+    grow: [7, 7],
+    add: [{ id: 7, color: 3, dir: 2, cells: [{ x: 0, y: 2 }, { x: 0, y: 3 }] }],
+    holes: [{ entrance: { x: 0, y: 1 }, exit: { x: 2, y: 4 } }],
   },
 };

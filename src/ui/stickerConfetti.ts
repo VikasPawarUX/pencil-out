@@ -8,6 +8,10 @@ import { PALETTE } from '../config';
  * light leaves: each fades in at its own moment, falls slowly while it swings
  * side to side, rocks with the swing and turns over, then fades out. Sprites are pre-rendered once; the canvas only runs while pieces
  * are alive.
+ *
+ * After the burst, a light drizzle keeps falling from the top edge for as
+ * long as the win card stays open (startDrizzle / stopDrizzle), so a player
+ * who lingers never looks at an empty screen.
  */
 
 type Shape = 'heart' | 'star' | 'dot' | 'square' | 'squiggle' | 'tri';
@@ -36,7 +40,14 @@ interface Piece {
   /** Seconds since it appeared, and how long it lives before fading out. */
   age: number;
   life: number;
+  /** Part of the steady drizzle (fades away quickly when it stops). */
+  drizzle?: boolean;
 }
+
+/** Drizzle: pieces per second per 1000 px of screen width (about 0.8/s on a phone, 2/s on a wide desktop): a handful on screen at once. */
+const DRIZZLE_PER_1000PX = 1.4;
+/** Seconds after the burst before the drizzle takes over. */
+const DRIZZLE_DELAY = 1.6;
 
 function path(c: CanvasRenderingContext2D, shape: Shape): void {
   c.beginPath();
@@ -118,6 +129,9 @@ export class StickerConfetti {
   private last = 0;
   private t = 0;
   private dpr = 1;
+  private drizzling = false;
+  /** Countdown to the next drizzle piece (negative values carry over). */
+  private drizzleIn = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -171,6 +185,38 @@ export class StickerConfetti {
     }
   }
 
+  /**
+   * Keep a few stickers falling from the top until stopDrizzle(). Skipped
+   * for players who prefer reduced motion (the burst stays as it was).
+   */
+  startDrizzle(): void {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    this.ensureSprites();
+    this.drizzling = true;
+    this.drizzleIn = DRIZZLE_DELAY;
+    if (!this.raf) {
+      this.resize();
+      this.last = performance.now();
+      this.raf = requestAnimationFrame(this.tick);
+    }
+  }
+
+  /** The win card is closing: no new pieces, and the drizzle on screen fades out quickly. */
+  stopDrizzle(): void {
+    this.drizzling = false;
+    for (const p of this.pieces) if (p.drizzle) p.life = Math.min(p.life, p.age + 0.35);
+  }
+
+  private spawnDrizzle(W: number, H: number): void {
+    const p = this.piece(this.sprites[(Math.random() * this.sprites.length) | 0], W * (0.02 + Math.random() * 0.96), -24, (Math.random() - 0.5) * 20, 30, 0);
+    // A touch slower and smaller than the burst: background, not a second celebration.
+    p.fall = (45 + Math.random() * 40) * Math.max(0.8, H / 800);
+    p.size = 0.8 + Math.random() * 0.45;
+    p.life = 60;
+    p.drizzle = true;
+    this.pieces.push(p);
+  }
+
   private piece(img: HTMLCanvasElement, x: number, y: number, vx: number, vy: number, delay: number): Piece {
     return {
       img,
@@ -199,6 +245,15 @@ export class StickerConfetti {
     this.t += dt;
     const W = window.innerWidth;
     const H = window.innerHeight;
+    if (this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr)) this.resize();
+    if (this.drizzling) {
+      this.drizzleIn -= dt;
+      while (this.drizzleIn <= 0) {
+        this.spawnDrizzle(W, H);
+        // Irregular gaps around the average rate, so it never looks metronomic.
+        this.drizzleIn += (0.5 + Math.random()) * (1000 / Math.max(320, W)) / DRIZZLE_PER_1000PX;
+      }
+    }
     const c = this.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -229,8 +284,8 @@ export class StickerConfetti {
       const s = p.size * this.dpr;
       // Flutter: squash one axis as the sticker turns over.
       const f = Math.abs(Math.cos(p.flip)) * 0.85 + 0.15;
-      // Fade in quickly, fade out over the last half second.
-      c.globalAlpha = Math.max(0, Math.min(1, p.age / 0.22, (p.life - p.age) / 0.5));
+      // Fade in quickly, fade out over the last half second (drizzle: over its last 0.35 s once stopped).
+      c.globalAlpha = Math.max(0, Math.min(1, p.age / 0.22, (p.life - p.age) / (p.drizzle ? 0.35 : 0.5)));
       // Pop in slightly small, settling to full size.
       const pop = 0.6 + 0.4 * Math.min(1, p.age / 0.25);
       c.setTransform(pop, 0, 0, pop, p.x * this.dpr, p.y * this.dpr);
@@ -240,11 +295,12 @@ export class StickerConfetti {
     }
     c.globalAlpha = 1;
     this.pieces = keep;
-    if (keep.length) this.raf = requestAnimationFrame(this.tick);
+    if (keep.length || this.drizzling) this.raf = requestAnimationFrame(this.tick);
     else this.clear();
   };
 
   clear(): void {
+    this.drizzling = false;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.pieces = [];

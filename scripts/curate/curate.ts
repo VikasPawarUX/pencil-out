@@ -432,9 +432,13 @@ export function curate(slot: Slot, budget = 60): { level: CuratedLevel; report: 
   }
   const edit = LEVEL_EDITS[slot.level];
   if (edit) {
-    const c = growCandidate({ ...slot, pencils: edit.grow }, edit.seed);
+    const c = growCandidate({ ...slot, pencils: edit.grow, ...(edit.holes ? { holes: 0 } : {}) }, edit.seed);
     if (!c) throw new Error(`level ${slot.level}: the edit's seed no longer grows a board`);
-    const b: CheckBoard = { ...c.b, arrows: [...c.b.arrows, ...edit.add.map((a) => ({ ...a, cells: a.cells.map((x) => ({ ...x })) }))] };
+    const b: CheckBoard = {
+      ...c.b,
+      arrows: [...c.b.arrows, ...edit.add.map((a) => ({ ...a, cells: a.cells.map((x) => ({ ...x })) }))],
+      ...(edit.holes ? { holes: edit.holes.map((h) => ({ entrance: { ...h.entrance }, exit: { ...h.exit } })) } : {}),
+    };
     const r = checkLevel(b);
     const level: CuratedLevel = {
       level: slot.level, idea: slot.idea, width: slot.w, height: slot.h, boardMask: c.mask,
