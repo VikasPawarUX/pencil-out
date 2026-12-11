@@ -2,7 +2,7 @@ import { countBends } from './grid';
 import { buildOcc, groupOf, isRubberId, legalMoves, memberCheck, vacate } from './moves';
 import { Composition, composition } from './shapes';
 import { solve } from './solver';
-import { ArrowDef, PuzzleStructure, Rubber } from './types';
+import { ArrowDef, PencilHole, PuzzleStructure, Rubber } from './types';
 
 /**
  * Whole-puzzle analysis used for difficulty scoring, generation targets, the
@@ -83,8 +83,8 @@ export interface SpecialStats {
 }
 
 /** For every pencil: the pencils lying in the path it uses (its direct blockers). */
-export function blockerGraph(w: number, h: number, arrows: ArrowDef[], rubbers: readonly Rubber[] = []): Map<number, number[]> {
-  return solve(w, h, arrows, rubbers).blockers;
+export function blockerGraph(w: number, h: number, arrows: ArrowDef[], rubbers: readonly Rubber[] = [], holes: readonly PencilHole[] = []): Map<number, number[]> {
+  return solve(w, h, arrows, rubbers, holes).blockers;
 }
 
 /** Pencils on a dependency cycle (or waiting on one). */
@@ -111,9 +111,9 @@ function findCycle(ids: number[], blockers: Map<number, number[]>): number[] {
   return found;
 }
 
-export function analyzePuzzle(w: number, h: number, arrows: ArrowDef[], rubbers: readonly Rubber[] = []): PuzzleAnalysis {
+export function analyzePuzzle(w: number, h: number, arrows: ArrowDef[], rubbers: readonly Rubber[] = [], holes: readonly PencilHole[] = []): PuzzleAnalysis {
   const n = arrows.length;
-  const res = solve(w, h, arrows, rubbers);
+  const res = solve(w, h, arrows, rubbers, holes);
   const blockers = res.blockers;
   const blocks = new Map<number, number[]>(); // reverse: who I hold back
   for (const a of arrows) blocks.set(a.id, []);
@@ -126,7 +126,7 @@ export function analyzePuzzle(w: number, h: number, arrows: ArrowDef[], rubbers:
   const queue: number[] = [];
   const queued = new Set<number>();
   const refresh = () => {
-    for (const m of legalMoves(w, h, occ, left)) {
+    for (const m of legalMoves(w, h, occ, left, holes)) {
       if (!queued.has(m.id)) {
         queue.push(m.id);
         queued.add(m.id);

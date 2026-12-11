@@ -1,80 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { escapeClearSeconds, formatTime, starsFor, targetBreakdown, targetTimeFor } from '../src/game/rating';
+import { formatTime, starsFor } from '../src/game/rating';
 import { SaveManager } from '../src/save/saveManager';
 import { generateLevel } from '../src/core/generator';
-import { ESCAPE_ANIM, GENERATOR_VERSION, MECHANIC_MILESTONES, TARGET_TIME } from '../src/config';
+import { GENERATOR_VERSION } from '../src/config';
 
 describe('star rating', () => {
-  it('follows the hearts x time table', () => {
-    expect(starsFor(3, 20, 30)).toBe(3);
-    expect(starsFor(3, 31, 30)).toBe(2);
-    expect(starsFor(2, 20, 30)).toBe(2);
-    expect(starsFor(2, 40, 30)).toBe(1);
-    expect(starsFor(1, 20, 30)).toBe(1);
-    expect(starsFor(1, 40, 30)).toBe(1);
-    expect(starsFor(0, 10, 30)).toBe(0);
-    expect(starsFor(3, 999, null)).toBe(3);
+  it('is the hearts left: 3 hearts 3 stars, 2 hearts 2, 1 heart 1, none fails', () => {
+    expect(starsFor(3)).toBe(3);
+    expect(starsFor(2)).toBe(2);
+    expect(starsFor(1)).toBe(1);
+    expect(starsFor(0)).toBe(0);
+    expect(starsFor(-1)).toBe(0);
+    expect(starsFor(9)).toBe(3);
   });
 
-  it('has no target for tutorials or levels without measured complexity', () => {
-    expect(targetTimeFor({ tier: 'Tutorial' })).toBeNull();
-    expect(targetTimeFor({ tier: 'Hard' })).toBeNull();
-    expect(targetTimeFor(generateLevel(2))).toBeNull();
-    expect(targetTimeFor(generateLevel(MECHANIC_MILESTONES.tape.intro))).toBeNull();
-  });
-
-  it('works the target out from the puzzle, the same for everyone', () => {
-    const simple = generateLevel(8);
-    const complex = generateLevel(150);
-    const t1 = targetTimeFor(simple)!;
-    const t2 = targetTimeFor(complex)!;
-    expect(Number.isInteger(t1)).toBe(true);
-    expect(t2).toBeGreaterThan(t1);
-    expect(targetTimeFor(generateLevel(150))).toBe(t2);
-    // A small early board gets a short target, not a fixed difficulty-band minute.
-    expect(t1).toBeLessThanOrEqual(15);
-    // Pre-v2 layouts use the same model (no fixed tier targets any more).
-    const v1 = generateLevel(60, 1);
-    expect(targetTimeFor(v1)).toBe(targetBreakdown(v1.metrics).target);
-  });
-
-  it('adds up its parts, counting a taped pair as one move', () => {
-    for (const l of [12, 26, 41, 52, 99, 300]) {
-      const lv = generateLevel(l);
-      const b = targetBreakdown(lv.metrics);
-      const k = TARGET_TIME;
-      const sp = lv.metrics.special;
-      expect(b.requiredMoves).toBe(lv.metrics.arrowCount - sp.tape);
-      expect(b.moves).toBeCloseTo(k.perMove * b.requiredMoves);
-      expect(b.special).toBeCloseTo(k.perDouble * sp.double + k.perRubber * sp.rubber + k.perTape * sp.tape);
-      expect(b.raw).toBeCloseTo(b.base + b.moves + b.forced + b.dependency + b.openings + b.special + b.animation);
-      expect(b.target).toBe(Math.max(k.min, Math.ceil(b.raw - 1e-9)));
-    }
-  });
-
-  it('allows for the escape slide a waiting pencil cannot skip', () => {
-    // Step the same motion EscapeAnim runs (60 fps) and compare.
-    const sim = (dist: number) => {
-      const dt = 1 / 240;
-      let t = ESCAPE_ANIM.wind;
-      let v = ESCAPE_ANIM.v0;
-      let x = 0;
-      while (x < dist) {
-        v = Math.min(ESCAPE_ANIM.vMax, v + ESCAPE_ANIM.accel * dt);
-        x += v * dt;
-        t += dt;
-      }
-      return t;
-    };
-    for (const d of [1, 4, 7, 12]) expect(Math.abs(escapeClearSeconds(d) - sim(d))).toBeLessThan(0.02);
-    const lv = generateLevel(150);
-    expect(targetBreakdown(lv.metrics).animation).toBeCloseTo(lv.metrics.depth * escapeClearSeconds(lv.metrics.avgLength + TARGET_TIME.waitEdgeDistance + ESCAPE_ANIM.exitMargin));
-  });
-
-  it('formats MM:SS', () => {
+  it('ignores time: the same hearts give the same stars however long it took', () => {
+    // starsFor takes only hearts; completion time is shown as MM:SS and never rated.
+    expect(starsFor.length).toBe(1);
     expect(formatTime(0)).toBe('00:00');
     expect(formatTime(24.9)).toBe('00:24');
     expect(formatTime(605)).toBe('10:05');
+  });
+
+  it('has no time goal anywhere: levels carry no target time', () => {
+    for (const l of [1, 3, 20, 50, 100, 150]) expect('targetTime' in generateLevel(l)).toBe(false);
   });
 });
 
@@ -119,7 +68,25 @@ describe('save records', () => {
     expect(s.generatorVersionFor(31)).toBe(GENERATOR_VERSION);
   });
 
-  it('only ever improves stars and best time, independently', () => {
+  it('starts new players with 10 hints and leaves an existing balance alone', () => {
+    expect(SaveManager.migrate({}).hints).toBe(10);
+    expect(SaveManager.migrate({ version: 7, hints: 3 }).hints).toBe(3);
+    expect(SaveManager.migrate({ version: 7, hints: 0 }).hints).toBe(0);
+  });
+
+  it('keeps the best stars on a replay (never lower), and old stars as they were', () => {
+    const s = new SaveManager();
+    s.data.levels = { '7': { stars: 3, best: 61 } };
+    let r = s.recordResult(7, 1, 20); // a replay with one heart left
+    expect(s.data.levels['7'].stars).toBe(3);
+    expect(r).toMatchObject({ newBestStars: false, gained: 0 });
+    r = s.recordResult(8, 1, 20);
+    expect(r).toMatchObject({ firstClear: true, stars: 1 });
+    r = s.recordResult(8, 3, 90); // slower, but more hearts left: better
+    expect(r).toMatchObject({ newBestStars: true, gained: 2, stars: 3 });
+  });
+
+  it('only ever improves stars and the tracked best time, independently', () => {
     const s = new SaveManager();
     s.data.levels = {};
     let r = s.recordResult(5, 2, 40);

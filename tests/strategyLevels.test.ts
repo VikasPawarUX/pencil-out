@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GENERATOR_VERSION, SPECIAL_MECHANICS_GENERATOR_VERSION } from '../src/config';
+import { EARLY_LEVELS_GENERATOR_VERSION, GENERATOR_VERSION, SPECIAL_MECHANICS_GENERATOR_VERSION } from '../src/config';
 import { generateLevel, levelFingerprint } from '../src/core/generator';
 import { puzzleGeometryErrors } from '../src/core/grid';
 import { mechanicsFor } from '../src/core/mechanics';
@@ -13,7 +13,7 @@ import { SaveManager } from '../src/save/saveManager';
 import goldenV4 from './golden-v4.json';
 
 const levelNumbers = Object.keys(STRATEGY_LEVELS).map(Number);
-const current = levelNumbers.map((level) => generateLevel(level));
+const current = levelNumbers.map((level) => generateLevel(level, EARLY_LEVELS_GENERATOR_VERSION));
 const previous = levelNumbers.map((level) => generateLevel(level, SPECIAL_MECHANICS_GENERATOR_VERSION));
 
 function blindClears(level: LevelData): number {

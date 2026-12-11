@@ -11,9 +11,9 @@ export interface LevelResult {
   level: number;
   stars: number;
   hearts: number;
+  /** Seconds of play: shown on the win card, never part of the rating. */
   time: number;
-  target: number | null;
-  bestTime: number | null;
+  /** More stars than this level's previous best (not on a first clear). */
   newBest: boolean;
 }
 
@@ -34,6 +34,7 @@ export interface UICallbacks {
   next(): void;
   replay(): void;
   retry(): void;
+  /** One-use holes: undo the move that spent a needed hole (costs a heart). */
   toggleSound(): void;
   toggleMusic(): void;
   setLanguage(code: LangCode): void;
@@ -59,7 +60,6 @@ export class UIManager {
   private level = 1;
   private resultLevel = 1;
   private stars = 0;
-  private timerText = '00:00';
   private hintCount = 0;
   /** The settings button whose card currently shows the settings panel. */
   private settingsOwner: HTMLElement | null = null;
@@ -135,12 +135,20 @@ export class UIManager {
   }
 
   /** HUD heights in CSS px, used for camera framing. */
-  insets(): { top: number; bottom: number } {
+  insets(): { top: number; bottom: number; sides: number } {
     const top = document.querySelector('.hud-top') as HTMLElement;
     const bottom = document.querySelector('.hud-bottom') as HTMLElement;
     const tr = top.getBoundingClientRect();
     const br = bottom.getBoundingClientRect();
-    return { top: tr.bottom + 6, bottom: window.innerHeight - br.top + 6 };
+    const hearts = $('hearts').getBoundingClientRect();
+    const style = getComputedStyle(document.documentElement);
+    const safeLeft = parseFloat(style.getPropertyValue('--safe-left')) || 0;
+    const safeRight = parseFloat(style.getPropertyValue('--safe-right')) || 0;
+    return {
+      top: Math.max(tr.bottom, hearts.bottom) + 10,
+      bottom: window.innerHeight - br.top + 10,
+      sides: Math.max(safeLeft, safeRight),
+    };
   }
 
   setLevel(level: number): void {
@@ -160,7 +168,6 @@ export class UIManager {
       b.setAttribute('aria-label', t(b.getAttribute('aria-expanded') === 'true' ? 'closeSettings' : 'settings'));
     }
     this.setLevel(this.level);
-    this.setTimer(this.timerText);
     this.setHintBadge(this.hintCount);
     $('result-title').textContent = t('levelComplete', { n: this.resultLevel });
     $('complete-stars').setAttribute('aria-label', t('starsEarned', { n: this.stars }));
@@ -228,15 +235,10 @@ export class UIManager {
     else b.innerHTML = AD_ICON;
     $('btn-hint').setAttribute('aria-label', hints > 0 ? `${t('hint')} (${hints})` : t('hintAd'));
     if (refilled) {
-      for (const el of [b, $('btn-hint')]) {
-        el.classList.remove('refill');
-        void el.offsetWidth;
-        el.classList.add('refill');
-      }
-      window.setTimeout(() => {
-        b.classList.remove('refill');
-        $('btn-hint').classList.remove('refill');
-      }, 900);
+      b.classList.remove('refill');
+      void b.offsetWidth;
+      b.classList.add('refill');
+      window.setTimeout(() => b.classList.remove('refill'), 900);
     }
   }
 
@@ -278,14 +280,6 @@ export class UIManager {
     void hud.offsetWidth; // restart the animations
     hud.classList.add('hud-intro');
     this.hudIntroTimer = window.setTimeout(() => hud.classList.remove('hud-intro'), 1200);
-  }
-
-  /** Stopwatch sticker under the level note. */
-  setTimer(seconds: number | string): void {
-    const time = typeof seconds === 'string' ? seconds : formatTime(seconds);
-    this.timerText = time;
-    $('timer-text').textContent = time;
-    $('timer').setAttribute('aria-label', t('time', { t: time }));
   }
 
   /**
@@ -346,7 +340,8 @@ export class UIManager {
     this.showLanguages(false);
   }
 
-  showComplete(r: LevelResult): void {
+  /** `finalOf`: set on the game's last level, to celebrate finishing all of them. */
+  showComplete(r: LevelResult, hasNext = true, finalOf?: number): void {
     // A perfect run gets a sparkle burst. Unearned stars appear as outlines.
     const row = $('complete-stars');
     row.innerHTML = '';
@@ -364,20 +359,14 @@ export class UIManager {
     row.classList.toggle('perfect', perfect);
     $('overlay-complete').classList.toggle('perfect', perfect);
     $('stat-time').textContent = formatTime(r.time);
-    $('stat-target-row').classList.toggle('hidden', r.target === null);
-    if (r.target !== null) {
-      $('stat-target').textContent = formatTime(r.target);
-      $('stat-time').classList.toggle('over', r.time > r.target);
-    } else {
-      $('stat-time').classList.remove('over');
-    }
     $('stat-hearts').textContent = `${r.hearts}/${MAX_HEARTS}`;
     $('new-best').classList.toggle('hidden', !r.newBest);
     this.resultLevel = r.level;
-    $('result-title').textContent = t('levelComplete', { n: r.level });
+    $('result-title').textContent = !hasNext && finalOf ? t('allLevelsComplete', { n: finalOf }) : t('levelComplete', { n: r.level });
     this.closeSettings();
-    // The level badge and timer step aside while the win card is up.
+    // The level badge and hearts step aside while the win card is up.
     $('hud').classList.add('win-open');
+    $('btn-next').classList.toggle('hidden', !hasNext);
     $('overlay-complete').classList.remove('hidden');
     this.confetti.burst(r.stars / 3);
   }
@@ -386,9 +375,19 @@ export class UIManager {
     $('overlay-fail').classList.remove('hidden');
   }
 
+  /** The player has been still for a while: the hint badge gives a gentle, repeating wiggle. */
+  nudgeHint(on: boolean): void {
+    $('hint-badge').classList.toggle('nudge', on);
+  }
+
+  /** One-use holes: the board can't be finished. No screen: the restart button keeps popping (off: the level reloads). */
+  nudgeRestart(on = true): void {
+    $('btn-restart').classList.toggle('nudge', on);
+  }
+
   /**
    * Win card exit: the card tucks away and the dimmed backdrop fades
-   * (WIN_CLOSE_MS), then `onDone` runs. The level note and timer stay hidden
+   * (WIN_CLOSE_MS), then `onDone` runs. The level note and hearts stay hidden
    * (win-open) so the old level's numbers never show again; the next level's
    * HUD only appears with its board.
    */
@@ -419,7 +418,7 @@ export class UIManager {
 
   showToast(text: Text, ms = 2600): void {
     clearTimeout(this.toastTimer);
-    this.toast.classList.remove('anchored');
+    this.toast.classList.remove('anchored', 'banner');
     this.toast.style.left = this.toast.style.top = '';
     this.toastText = text;
     this.renderToastText();
@@ -442,15 +441,34 @@ export class UIManager {
     this.placeTip(x, y);
   }
 
-  /** A speech bubble anchored over a point on screen (tutorial). */
+  /**
+   * A teaching tip: a banner pinned under the level badge and the hearts
+   * below it. The guide hand still points at the pencil to tap.
+   */
   showTip(text: Text): void {
     this.showToast(text, 0);
-    this.toast.classList.add('anchored');
+    this.toast.classList.add('anchored', 'banner');
+    this.placeBanner();
   }
 
-  /** Place the anchored bubble so its pointer touches (x, y), kept on screen. */
+  /** Centre the teaching banner under the level badge and hearts. */
+  private placeBanner(): void {
+    const r = $('level-label').getBoundingClientRect();
+    const hearts = $('hearts').getBoundingClientRect();
+    const m = 12;
+    const w = this.toast.offsetWidth;
+    const cx = Math.max(m + w / 2, Math.min(window.innerWidth - m - w / 2, r.left + r.width / 2));
+    this.toast.style.left = `${cx}px`;
+    this.toast.style.top = `${Math.max(r.bottom, hearts.bottom) + 12}px`;
+  }
+
+  /** Place the anchored bubble so its pointer touches (x, y), kept on screen (a teaching banner stays under the badge). */
   placeTip(x: number, y: number): void {
     if (!this.toast.classList.contains('anchored')) return;
+    if (this.toast.classList.contains('banner')) {
+      this.placeBanner();
+      return;
+    }
     const w = this.toast.offsetWidth;
     const m = 12;
     const cx = Math.max(m + w / 2, Math.min(window.innerWidth - m - w / 2, x));
@@ -468,7 +486,7 @@ export class UIManager {
   hideTip(): void {
     if (!this.toast.classList.contains('anchored')) return;
     this.hideToast();
-    this.toast.classList.remove('anchored');
+    this.toast.classList.remove('anchored', 'banner');
     this.toast.style.left = this.toast.style.top = '';
   }
 
@@ -487,9 +505,10 @@ export class UIManager {
   /**
    * Hint guide: the hand glides in and taps the pencil at (x, y) with a
    * ripple, then chevrons run out from its tip (hx, hy) along `angle`
-   * (screen degrees), the way the pencil will slide out.
+   * (screen degrees), the way the pencil will slide out. `partner`: a taped
+   * pencil's partner, whose tip gets its own chevrons (the pair leaves together).
    */
-  showHintHand(x: number, y: number, hx: number, hy: number, angle: number): void {
+  showHintHand(x: number, y: number, hx: number, hy: number, angle: number, partner?: { x: number; y: number; angle: number }): void {
     const restart = this.hand.classList.contains('hidden') || !this.hand.classList.contains('hint');
     this.hand.classList.remove('hidden');
     this.hand.classList.add('hint');
@@ -502,6 +521,12 @@ export class UIManager {
     cue.style.setProperty('--hx', `${hx}px`);
     cue.style.setProperty('--hy', `${hy}px`);
     cue.style.setProperty('--ang', `${angle}deg`);
+    cue.classList.toggle('pair', !!partner);
+    if (partner) {
+      cue.style.setProperty('--hx2', `${partner.x}px`);
+      cue.style.setProperty('--hy2', `${partner.y}px`);
+      cue.style.setProperty('--ang2', `${partner.angle}deg`);
+    }
     if (restart) {
       // Start every hint from the beginning of the gesture, in step with the cue.
       for (const el of [this.hand, cue]) {

@@ -5,6 +5,7 @@ import {
   SPECIAL_MECHANICS_GENERATOR_VERSION,
   STRATEGY_GENERATOR_VERSION,
   EARLY_LEVELS_GENERATOR_VERSION,
+  CURATED_GENERATOR_VERSION,
   GENERATOR_VERSION,
   GLOBAL_SEED,
   LEVEL_PLAN,
@@ -31,6 +32,7 @@ import { Rng, hashString } from './rng';
 import { EARLY_DEPENDENCY_BOARD, TUTORIAL_LEVELS } from './tutorialLevels';
 import { generateLevelV4, mechanicsFor } from './mechanics';
 import { EARLY_LEVELS, STRATEGY_LEVELS } from './strategyLevels';
+import { curatedLevel } from '../levels/curated';
 import { ArrowDef, Cell, DX, DY, Dir, LevelData, PuzzleMetrics, dirBetween } from './types';
 
 /**
@@ -1119,9 +1121,12 @@ export const RELAXED_ATTEMPTS = 24;
  * releases, which players keep for the levels they already reached there.
  * Version 4 adds special mechanics. Version 5 curates a strategy progression
  * with fixed candidate seeds. Version 6 revises the early progression.
+ * Version 7 replaces levels 1-100 with fixed, curated boards and keeps the
+ * v6 layouts after that.
  */
 export function generateLevel(level: number, version: number = GENERATOR_VERSION): LevelData {
   level = Math.max(1, Math.floor(level));
+  if (version >= CURATED_GENERATOR_VERSION) return curatedLevel(level) ?? generateLevel(level, EARLY_LEVELS_GENERATOR_VERSION);
   if (version === 1) return generateLevelV1(level);
   if (version === 2) return generateLevelV2(level);
   if (version >= STRATEGY_GENERATOR_VERSION) {
@@ -1227,13 +1232,15 @@ export function generateClassic(level: number, seedOffset = 0, structure?: Puzzl
 }
 
 /** Stable fingerprint of a level's puzzle content (used by determinism tests). */
-export function levelFingerprint(l: Pick<LevelData, 'width' | 'height' | 'arrows' | 'rubbers'>): string {
+export function levelFingerprint(l: Pick<LevelData, 'width' | 'height' | 'arrows' | 'rubbers' | 'holes'>): string {
   const parts = [`${l.width}x${l.height}`];
   for (const a of l.arrows) {
     // Special flags only appear when set, so classic fingerprints are unchanged.
-    const extra = (a.double ? ':D' : '') + (a.tape !== undefined ? `:T${a.tape}` : '');
+    const extra = (a.double ? ':D' : '') + (a.tape !== undefined ? `:T${a.tape}` : '') +
+      (a.ghostMark !== undefined ? `:G${a.ghostMark}/${a.ghostFrom ?? '-'}` : '');
     parts.push(`${a.color}:${a.dir}:${a.cells.map((c) => `${c.x},${c.y}`).join(';')}${extra}`);
   }
   for (const r of l.rubbers ?? []) parts.push(`R${r.id}:${r.x},${r.y},${r.w},${r.h}`);
+  for (const h of l.holes ?? []) parts.push(`H${h.entrance.x},${h.entrance.y}:${h.exit.x},${h.exit.y}`);
   return hashString(parts.join('|')).toString(16).padStart(8, '0');
 }

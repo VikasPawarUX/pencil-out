@@ -1,10 +1,12 @@
+import { ghostLayoutErrors } from '../core/ghostLayout';
 import * as THREE from 'three';
-import { MAX_HEARTS, MAX_LEVEL, PALETTE, THEMES, HINTS_PER_REWARD } from '../config';
+import { MAX_HEARTS, LEVEL_COUNT, PALETTE, THEMES, HINTS_PER_REWARD, HINT_IDLE_SECONDS } from '../config';
 import { AudioManager } from '../audio/audioManager';
 import { generateLevel } from '../core/generator';
 import { solve } from '../core/solver';
-import { Cell, Dir, DX, DY, End, LevelData, Mechanic } from '../core/types';
-import { Move, groupOf, isRubberId, memberCheck, oriented, tipDir } from '../core/moves';
+import { boardPlacementErrors, tapedPortalConflicts } from '../core/boardLayout';
+import { Cell, Dir, DX, DY, End, LevelData, TutorialMechanic } from '../core/types';
+import { Move, groupOf, isRubberId, memberCheck, moveRoute, oriented, endsOf, tipDir } from '../core/moves';
 import { PopInAnim, RubberBumpAnim, RubberView, TapePulseAnim, TapeView, tapePairs } from '../render/specialViews';
 import { Platform } from '../platform/poki';
 import {
@@ -12,13 +14,16 @@ import {
   BumpAnim,
   DropInAnim,
   EscapeAnim,
+  HoleEscapeAnim,
   ImpactAnim,
   HintPulseAnim,
   LevelTransitionAnim,
   ContactDentAnim,
   PencilTrailAnim,
 } from '../render/animationController';
-import { CreatureView } from '../render/creatureView';
+import { CreatureView, INACTIVE_GHOST_OPACITY, cellToWorld } from '../render/creatureView';
+import { CREATURE } from '../render/creatureGeometry';
+import { exitCells, PencilHoleView } from '../render/pencilHoles';
 import { detectLanguage, isLangCode, setLanguage, t } from '../i18n';
 import { inkFor } from '../render/characters';
 import { Environment } from '../render/environment';
@@ -30,12 +35,14 @@ import { SaveManager } from '../save/saveManager';
 import { UIManager } from '../ui/uiManager';
 import { InputManager } from './inputManager';
 import { PuzzleState } from './puzzleState';
-import { starsFor, targetTimeFor } from './rating';
+import { starsFor } from './rating';
 
 /** Matches the boot fade of the desk canvases in index.html. */
 const DESK_FADE_MS = 300;
 /** Board rotation on the desk, in radians (~2°, counter-clockwise on screen). */
 const BOARD_TWIST = 0.035;
+
+const GUIDE_TEXT = { double: 'tipDouble', rubber: 'tipRubber', tape: 'tipTape', hole: 'tipHole', ghost: 'tipGhost' } as const;
 
 type Phase = 'loading' | 'intro' | 'playing' | 'paused' | 'complete' | 'failed' | 'transition';
 
@@ -46,7 +53,7 @@ export class GameManager {
   readonly board = new BoardRenderer();
   readonly anim = new AnimationController();
   readonly audio = new AudioManager();
-  readonly save = new SaveManager();
+  readonly save: SaveManager;
   readonly platform = new Platform();
   readonly ui: UIManager;
   readonly env: Environment;
@@ -82,16 +89,20 @@ export class GameManager {
   /** End the hint hand points at. */
   private hintHandEnd: End = 0;
   /** A mechanic being introduced: its tip and hand stay until its pencils have left. */
-  private guide: { mech: Mechanic; ids: number[] } | null = null;
+  /** `told`: the guide's tip text has been shown (once per level; later steps only move the hand). */
+  private guide: { mech: TutorialMechanic; ids: number[]; told?: boolean } | null = null;
   /** A rewarded ad for hints is in flight (blocks repeat presses). */
   private hintAdPending = false;
   /**
-   * Stopwatch for the star rating: seconds of actual play. Runs only while
-   * the level is interactive (not during intro/outro animations, pause, ads,
-   * open overlays or a hidden tab) and stops when the last pencil escapes.
+   * Seconds of actual play, tracked in the background: never shown during
+   * play, shown as the completion time on the win card, kept as the save's
+   * fastest clear, and never part of the stars. Runs only while the level is
+   * interactive (not during intro/outro animations, pause, ads, open
+   * overlays or a hidden tab) and stops when the last pencil escapes.
    */
   private playTime = 0;
-  private shownSecond = -1;
+  /** Seconds of play since the player last did anything (drives the hint badge reminder). */
+  private idleTime = 0;
   private combo = 0;
   private bumpedThisLevel = false;
   private needsRender = true;
@@ -104,9 +115,15 @@ export class GameManager {
   private tipArrow = -1;
   private idleFrame = false;
   /** Dev-only: a hand-authored level (visual test scene) that restarts replay. */
+  private holeViews: PencilHoleView[] = [];
   private customLevel: LevelData | null = null;
+  /** The maze playtest's look (slim pencils, no trails). Not for the one-use holes playtest. */
+  private readonly mazeStyle: boolean;
+  /** One-use holes: the "each hole works once" tip shows once per level. */
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly mazeLevels?: readonly LevelData[], private readonly interactions = false, saveKey?: string) {
+    this.mazeStyle = !!mazeLevels && !interactions && !mazeLevels.some((l) => l.oneUseHoles);
+    this.save = new SaveManager(saveKey ?? (interactions ? 'pencilout.interactions-v8' : mazeLevels ? 'pencilout.maze-playtest' : undefined));
     this.sceneMgr = new SceneManager(canvas);
     this.sceneMgr.scene.add(this.root);
     // A subtle twist so the board sits casually on the desk, like the stickers.
@@ -175,9 +192,13 @@ export class GameManager {
     });
   }
 
-  async start(): Promise<void> {
+  private get lastLevel(): number {
+    return this.mazeLevels?.length ?? LEVEL_COUNT;
+  }
+
+  async start(startLevel = this.save.data.currentLevel): Promise<void> {
     const sdkReady = this.platform.init();
-    this.level = Math.min(MAX_LEVEL, Math.max(1, this.save.data.currentLevel));
+    this.level = Math.min(this.lastLevel, Math.max(1, startLevel));
     // Do the real work while the splash is up: generate the level and lay out
     // the desk for it, so the desk the splash fades into is the level's own.
     const data = this.getLevel(this.level);
@@ -216,6 +237,7 @@ export class GameManager {
   // ---------------------------------------------------------------- levels
 
   getLevel(n: number): LevelData {
+    if (this.mazeLevels) return this.mazeLevels[n - 1];
     let l = this.levelCache.get(n);
     if (!l) {
       // Players who started before generator v2 keep the layouts they knew.
@@ -230,7 +252,7 @@ export class GameManager {
   /** Generates the next puzzle in idle time so "Next Level" is instant. */
   private pregenerate(n: number): void {
     const run = () => {
-      if (n <= MAX_LEVEL) this.getLevel(n);
+      if (n <= this.lastLevel) this.getLevel(n);
     };
     const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: object) => void }).requestIdleCallback;
     if (ric) ric(run, { timeout: 2000 });
@@ -256,12 +278,8 @@ export class GameManager {
       this.bootLevel = null;
       this.ui.endBoot();
       this.buildLevel(level, mode === 'initial', custom ?? this.customLevel ?? undefined);
-      if (fromNothing) {
-        // After the splash, or after a win: the board grows out of the centre
-        // from nothing (no frame where it appears at once).
-        this.root.scale.setScalar(0.001);
-        this.anim.add(new LevelTransitionAnim(this.root, 'grow', mode === 'initial' ? 0.6 : 0.45, () => {}));
-      } else this.anim.add(new LevelTransitionAnim(this.root, 'in', 0.42, () => {}));
+      this.root.scale.setScalar(0.001);
+      this.anim.add(new LevelTransitionAnim(this.root, 'grow', mode === 'initial' ? 0.6 : 0.45, () => {}));
       // A fresh level: the HUD stickers pop back onto the desk, together with
       // the board (their new values were set while they were hidden).
       if (mode !== 'restart' || freshHud) this.ui.playHudIntro();
@@ -282,22 +300,32 @@ export class GameManager {
     this.pendingTap = null;
     for (const r of this.rubberViews.values()) r.dispose();
     this.rubberViews.clear();
+    for (const hole of this.holeViews) hole.dispose();
+    this.holeViews = [];
     for (const tp of this.tapes) tp.dispose();
     this.tapes = [];
     this.flipped.clear();
     this.guide = null;
+    // A guide left unfinished (restart, level jump) must not carry its hand over.
+    this.handArrow = -1;
     this.combo = 0;
     this.bumpedThisLevel = false;
     this.playTime = 0;
-    this.shownSecond = -1;
-    this.ui.setTimer(0);
+    this.noteActivity();
+    this.ui.nudgeRestart(false);
 
     this.level = level;
     const data = custom ?? this.getLevel(level);
     const world = THEMES[data.themeIndex].kind;
     this.state = new PuzzleState(data);
-    this.board.build(data.width, data.height, world);
-    this.fitCamera(immediateTheme);
+    this.board.build(data.width, data.height, world, data.boardMask);
+    this.holeViews = (data.holes ?? []).map((hole, index) => {
+      const view = new PencilHoleView(hole, data.width, data.height, index);
+      this.arrowLayer.add(view.group);
+      return view;
+    });
+    // Reframe while the old board is gone and the new board is still hidden.
+    this.fitCamera(true);
     this.env.show(data.themeIndex, immediateTheme);
     this.desk.setTheme(world);
     this.ui.setTheme(this.env.theme.bgBottom, NOTEBOOK_COVER_COLORS[world]);
@@ -314,7 +342,7 @@ export class GameManager {
     const order = data.arrows.slice().sort((a, b) => dist(a) - dist(b) || a.id - b.id);
     const gap = Math.min(0.06, 0.75 / order.length);
     order.forEach((a, i) => {
-      const v = new CreatureView(a, data.width, data.height);
+      const v = new CreatureView(a, data.width, data.height, this.mazeStyle);
       this.views.set(a.id, v);
       this.arrowLayer.add(v.group);
       this.anim.add(new DropInAnim(v, 0.12 + i * gap, () => this.audio.spawn(i, order.length)));
@@ -381,24 +409,47 @@ export class GameManager {
   private startGuide(): boolean {
     const st = this.state;
     if (!st) return false;
-    const on = st.level.mechanics ?? [];
-    const mech = (['double', 'rubber', 'tape'] as Mechanic[]).find((m) => on.includes(m) && !this.save.data.seenMechanics.includes(m));
+    const mech = this.guideMech();
     if (!mech) return false;
-    this.save.update({ seenMechanics: [...this.save.data.seenMechanics, mech] });
+    if (!this.interactions && !this.save.data.seenMechanics.includes(mech)) this.save.update({ seenMechanics: [...this.save.data.seenMechanics, mech] });
     const arrows = [...st.arrows.values()];
     let ids: number[] = [];
-    if (mech === 'tape') ids = arrows.filter((a) => a.tape !== undefined).slice(0, 2).map((a) => a.id);
+    if (mech === 'ghost') ids = arrows.flatMap((a) => a.ghostFrom === undefined ? [] : [a.ghostFrom]);
+    else if (mech === 'tape') ids = arrows.filter((a) => a.tape !== undefined).slice(0, 2).map((a) => a.id);
     else if (mech === 'double') ids = arrows.filter((a) => a.double).slice(0, 1).map((a) => a.id);
-    else {
+    else if (mech === 'hole') {
+      ids = arrows.filter((a) => endsOf(a).some((end) => moveRoute(st.grid.width, st.grid.height, a, end, st.routeHoles).transit)).map((a) => a.id);
+    } else {
       // The double-headed pencil a rubber holds back.
       const d = arrows.find((a) => a.double && [0, 1].some((e) => isRubberId(memberCheck(st.grid.width, st.grid.height, st.grid.occ, a, e as End).blockerId)));
       ids = d ? [d.id] : [];
     }
-    this.guide = { mech, ids };
-    const key = mech === 'double' ? 'tipDouble' : mech === 'rubber' ? 'tipRubber' : 'tipTape';
+    this.guide = { mech, ids, told: true };
+    const key = GUIDE_TEXT[mech];
     this.ui.showTip(() => t(key));
     this.showGuide();
     return true;
+  }
+
+  /** The mechanic this level's guide introduces, if any (no side effects). */
+  private guideMech(): TutorialMechanic | undefined {
+    const st = this.state;
+    if (!st) return undefined;
+    const on: TutorialMechanic[] = [...(st.level.mechanics ?? [])];
+    if (st.level.holes?.length) on.push('hole');
+    if (st.level.arrows.some((a) => a.ghostFrom !== undefined)) on.push('ghost');
+    // Replay authored tutorials on every visit so testers can check the guide.
+    // Reinforcement levels leave the opening move for the player to work out.
+    // Newest first: a level that introduces a mechanic leads with it, and any
+    // older one this player missed gets its tip on a later level.
+    const newestFirst = ['ghost', 'hole', 'tape', 'rubber', 'double'] as const;
+    return this.interactions
+      ? (st.level.profile === 'tutorial' ? on[on.length - 1] : undefined)
+      // A teaching level always teaches its mechanic, even on a replay or when
+      // the player met it earlier (a level jump, an older save).
+      : st.level.profile === 'tutorial'
+        ? newestFirst.find((m) => on.includes(m))
+        : newestFirst.find((m) => on.includes(m) && !this.save.data.seenMechanics.includes(m));
   }
 
   /** Puts the hand on the guide's next move: the featured pencil's clear tip if it has one, else the best hint move. */
@@ -406,13 +457,19 @@ export class GameManager {
     const st = this.state;
     const g = this.guide;
     if (!st || !g) return;
-    const featured = st.freeMoves().find((m) => g.ids.includes(m.id) || g.ids.includes(st.arrows.get(m.id)?.tape ?? -1));
+    const available = g.mech === 'ghost' ? st.safeMoves() : st.freeMoves();
+    const featured = available.find((m) => {
+      const pencil = st.arrows.get(m.id)!;
+      if (g.mech === 'hole') return !!moveRoute(st.grid.width, st.grid.height, pencil, m.end, st.routeHoles).transit;
+      return g.ids.includes(m.id) || g.ids.includes(pencil.tape ?? -1);
+    });
     const move = featured ?? this.findHintMove();
     if (!move) return;
     this.handArrow = move.id;
     this.handEnd = move.end;
-    if (!this.ui.tipShown) {
-      const key = g.mech === 'double' ? 'tipDouble' : g.mech === 'rubber' ? 'tipRubber' : 'tipTape';
+    if (!this.ui.tipShown && !g.told) {
+      g.told = true;
+      const key = GUIDE_TEXT[g.mech];
       this.ui.showTip(() => t(key));
     }
     this.updateHand();
@@ -439,6 +496,15 @@ export class GameManager {
     if (!this.drawGuideHand(this.handArrow, this.handEnd)) return;
     if (this.guide?.mech === 'rubber') this.placeTipOverRubber();
     else if (this.guide?.mech === 'tape') this.placeTipOverTape(this.handArrow) || this.placeTipOver(v);
+    else if (this.guide?.mech === 'hole' && this.state) {
+      const { width, height } = this.state.level;
+      const transit = moveRoute(width, height, v.def, this.handEnd, this.state.routeHoles).transit;
+      if (transit) {
+        const { x, z } = cellToWorld(transit.entrance.x, transit.entrance.y, width, height);
+        const anchor = this.cam.project(this.root.localToWorld(new THREE.Vector3(x, 0.3, z)));
+        this.ui.placeTip(anchor.x, anchor.y - 16);
+      } else this.placeTipOver(v);
+    }
     else this.placeTipOver(v);
   }
 
@@ -494,53 +560,62 @@ export class GameManager {
     if (!def || !tapLocal || !headLocal) return false;
     // A double-headed pencil: the hand taps the half with the clear tip, and
     // the chevrons run out of that tip.
-    const dir = tipDir(def, end);
     const tap = this.cam.project(this.root.localToWorld(tapLocal));
-    const head = this.cam.project(this.root.localToWorld(headLocal.clone()));
-    const ahead = this.cam.project(this.root.localToWorld(headLocal.add(new THREE.Vector3(DX[dir], 0, DY[dir]))));
-    const angle = (Math.atan2(ahead.y - head.y, ahead.x - head.x) * 180) / Math.PI;
-    this.ui.showHintHand(tap.x, tap.y, head.x, head.y, angle);
+    const out = this.exitCue(id, end);
+    if (!out) return false;
+    // Taped pencils leave together: chevrons run out of both tips.
+    const partner = def.tape !== undefined && this.state?.arrows.has(def.tape)
+      ? this.exitCue(def.tape, this.state.endFor(def.tape))
+      : undefined;
+    this.ui.showHintHand(tap.x, tap.y, out.x, out.y, out.angle, partner ?? undefined);
     return true;
   }
 
-  /** Anchor the tip bubble above the pencil's highest point on screen. */
+  /** Where a pencil's exit chevrons start (its sharp point, on screen) and their screen angle. */
+  private exitCue(id: number, end: End): { x: number; y: number; angle: number } | null {
+    const def = this.state?.arrows.get(id);
+    const headLocal = this.pointOf(id, end, new THREE.Vector3());
+    if (!def || !headLocal) return null;
+    const dir = tipDir(def, end);
+    const head = this.cam.project(this.root.localToWorld(headLocal.clone()));
+    const ahead = this.cam.project(this.root.localToWorld(headLocal.add(new THREE.Vector3(DX[dir], 0, DY[dir]))));
+    return { x: head.x, y: head.y, angle: (Math.atan2(ahead.y - head.y, ahead.x - head.x) * 180) / Math.PI };
+  }
+
+  /** Place the bubble above the sticker silhouettes, including neighbouring pencils. */
   private placeTipOver(v: CreatureView, atTop = false): void {
     let top = Infinity;
+    let targetTop = Infinity;
     let topX = 0;
     let left = Infinity;
     let right = -Infinity;
-    const q = new THREE.Vector3();
-    const s0 = { x: 0, z: 0, tx: 0, tz: 0 };
-    for (let i = 0; i <= 12; i++) {
-      const s = v.line.sample(v.offset + (v.body.length * i) / 12, s0);
-      const sp = this.cam.project(this.root.localToWorld(q.set(s.x, 0.35, s.z)));
-      if (sp.y < top) {
-        top = sp.y;
-        topX = sp.x;
-      }
-      left = Math.min(left, sp.x);
-      right = Math.max(right, sp.x);
-    }
-    // Leave clear space between the bubble's pointer and the pencil.
-    // atTop: point at the pencil's highest point (e.g. the raised eraser end
-    // of a bent pencil) instead of the middle of its outline.
-    if (atTop) {
-      // The bubble must not cover any pencil, so it sits above the highest
-      // one on the board; its pointer still drops to this pencil's end.
-      for (const other of this.views.values()) {
-        for (let i = 0; i <= 12; i++) {
-          const s = other.line.sample(other.offset + (other.body.length * i) / 12, s0);
-          top = Math.min(top, this.cam.project(this.root.localToWorld(q.set(s.x, 0.35, s.z))).y);
+    const point = new THREE.Vector3();
+    const sample = { x: 0, z: 0, tx: 0, tz: 0 };
+    const height = CREATURE.height * CREATURE.headHeightBulge;
+    const stickerHalfWidth = CREATURE.width * CREATURE.headBulge / 2 + CREATURE.shadowGrow;
+    for (const other of this.views.values()) {
+      for (let i = 0; i <= 12; i++) {
+        const s = other.line.sample(other.offset + (other.body.length * i) / 12, sample);
+        const p = this.cam.project(this.root.localToWorld(point.set(s.x, height, s.z - stickerHalfWidth)));
+        top = Math.min(top, p.y);
+        if (other !== v) continue;
+        if (p.y < targetTop) {
+          targetTop = p.y;
+          topX = p.x;
         }
+        left = Math.min(left, p.x);
+        right = Math.max(right, p.x);
       }
     }
-    this.ui.placeTip(atTop ? topX : (left + right) / 2, top - 16);
+    this.ui.placeTip(atTop ? topX : (left + right) / 2, top - 22);
   }
 
   // ---------------------------------------------------------------- gameplay
 
   private onAnyInput(): void {
     this.audio.unlock();
+    // Any touch on the board counts as activity for the hint reminder.
+    this.noteActivity();
   }
 
   /**
@@ -549,12 +624,17 @@ export class GameManager {
    */
   handleTap(id: number, at?: { x: number; y: number }, endArg?: End): void {
     if (this.phase !== 'playing' || !this.state) return;
+    this.noteActivity();
     if (isRubberId(id)) {
       this.pokeRubber(id);
       return;
     }
     const a = this.state.arrows.get(id);
     if (!a) return;
+    if (a.ghostFrom !== undefined && (this.state.arrows.has(a.ghostFrom) || this.busy.has(a.ghostFrom))) {
+      this.views.get(id)?.jiggle(0.045);
+      return;
+    }
     const group = groupOf(this.state.arrows, a);
     if (group.some((g) => this.busy.has(g.id))) return;
     const end = endArg ?? this.state.endFor(id, at);
@@ -579,6 +659,9 @@ export class GameManager {
     for (const g of group) this.views.get(g.id)?.jiggle(0.07); // a soft squish under the finger
     const res = this.state.tap(id, end);
     if (res.kind === 'ignored') return;
+    if (res.kind === 'escape' && this.interactions && this.guide?.mech === 'tape') {
+      this.guide = null;
+    }
     // A double-headed pencil leaving by its back tip: rebuild its (symmetric)
     // view back to front, so the usual slide animations run that way.
     for (const mc of res.move.members) this.orientView(mc.id, mc.end);
@@ -594,14 +677,18 @@ export class GameManager {
     };
 
     if (res.kind === 'escape') {
-      this.audio.escape(this.combo++, members[0].view!.def.color);
+      const combo = this.combo++;
+      if (!members.some(({ mc }) => mc.transit)) this.audio.escape(combo, members[0].view!.def.color);
       const lvl = this.state.level;
+      const closing = res.closedHoles.map((h) => this.holeViews[(lvl.holes ?? []).indexOf(h)]).filter((v) => v);
       let left = 0;
       for (const { mc, view } of members) {
         const v = view!;
         const leave = v.line.sHead + mc.distanceToEdge + 0.5 + BOARD.padding + 0.1;
         // The pencil draws its way off the page.
-        this.anim.add(new PencilTrailAnim(this.arrowLayer, v, PALETTE[v.def.color], lvl.width / 2 + BOARD.padding - 0.04, lvl.height / 2 + BOARD.padding - 0.04));
+        if (!this.mazeStyle) {
+          this.anim.add(new PencilTrailAnim(this.arrowLayer, v, PALETTE[v.def.color], lvl.width / 2 + BOARD.padding - 0.04, lvl.height / 2 + BOARD.padding - 0.04));
+        }
         let gone = false;
         const leftBoard = () => {
           if (gone) return;
@@ -609,12 +696,46 @@ export class GameManager {
           // Once it has left the board it no longer counts as moving, so
           // the win starts right away instead of after the fly-off.
           this.busy.delete(mc.id);
+          for (const ghost of this.views.values()) {
+            if (ghost.def.ghostFrom !== mc.id) continue;
+            this.audio.ghostActivate();
+            ghost.jiggle(0.13);
+            let fade = 0;
+            this.anim.add({ update: (dt) => {
+              fade = Math.min(1, fade + dt / 0.35);
+              ghost.setGhostOpacity(1 - (1 - INACTIVE_GHOST_OPACITY) * (1 - fade) ** 2);
+              return fade >= 1;
+            } });
+          }
           if (++left === members.length) {
             release();
             this.afterMove();
+            this.checkStuck();
           }
           this.checkWin();
         };
+        if (mc.transit) {
+          const transit = mc.transit;
+          const cells = exitCells(v.def.cells.length, transit, transit.exitDir);
+          const exit = new CreatureView({ ...v.def, dir: transit.exitDir, cells }, lvl.width, lvl.height);
+          exit.setGhostOpacity(1);
+          this.arrowLayer.add(exit.group);
+          this.anim.add(new HoleEscapeAnim(
+            v, exit, transit.entranceSteps - CREATURE.noseExt, transit.exitSteps,
+            () => this.audio.portalIn(),
+            () => {
+              this.audio.portalOut();
+              exit.updateIdle(1 / 60, this.elapsed);
+              this.closeHoles(closing, transit.exit);
+            },
+            () => {
+              v.dispose();
+              this.views.delete(mc.id);
+              leftBoard();
+            },
+          ));
+          continue;
+        }
         this.anim.add(
           new EscapeAnim(
             v,
@@ -660,7 +781,13 @@ export class GameManager {
               if (navigator.vibrate) navigator.vibrate(25);
               this.ui.setHearts(this.state?.hearts ?? 0, 'lose');
               for (const { mc, point } of impacts) {
-                this.hitBlocker(mc.blockerId, mc.dir, point);
+                if (mc.transit?.blockedAtExit && mc.blockerCell) {
+                  const { x, z } = cellToWorld(mc.blockerCell.x, mc.blockerCell.y, this.state!.level.width, this.state!.level.height);
+                  const direction = mc.transit.exitDir;
+                  this.hitBlocker(mc.blockerId, direction, new THREE.Vector3(x - DX[direction] * 0.3, point.y, z - DY[direction] * 0.3));
+                  const anchor = this.cam.project(this.root.localToWorld(new THREE.Vector3(x, 0.55, z)));
+                  this.ui.showTipAt(() => t('tipHoleBlocked'), anchor.x, anchor.y - 12, 1800);
+                } else this.hitBlocker(mc.blockerId, mc.dir, point);
               }
               if (!this.bumpedThisLevel && this.level <= 6 && !lostNow) {
                 // Pin the bubble right over the collision: the nose touching the blocker.
@@ -765,10 +892,36 @@ export class GameManager {
     return v.bodyPoint(e === 0 ? 0.74 : 0.26, out);
   }
 
+  /** One-use holes: tape spent holes shut as the pencil pops out (the first time this player sees it, with a tip). */
+  private closeHoles(views: PencilHoleView[], at: Cell): void {
+    if (!views.length || !this.state) return;
+    for (const v of views) this.anim.add(v.setClosed(true));
+    if (this.save.data.holeTipSeen) return;
+    this.save.update({ holeTipSeen: true });
+    const { width, height } = this.state.level;
+    const { x, z } = cellToWorld(at.x, at.y, width, height);
+    const anchor = this.cam.project(this.root.localToWorld(new THREE.Vector3(x, 0.3, z)));
+    this.ui.showTipAt(() => t('tipHoleClosed'), anchor.x, anchor.y - 16, 2600);
+  }
+
+  /**
+   * One-use holes. A move that spends a needed hole does not end the level:
+   * the player keeps going, and may notice the mistake on their own. At a
+   * real dead end (pencils left, none can move) there is no screen: the
+   * restart button wiggles, and the player restarts.
+   */
+  private checkStuck(): void {
+    const st = this.state;
+    if (!st || this.phase !== 'playing' || this.busy.size > 0 || !st.stuck || st.freeMoves().length > 0) return;
+    this.clearHint();
+    this.audio.fail();
+    this.ui.nudgeRestart();
+  }
+
   /** After a move has played out: keep a mechanic introduction going, and its hand. */
   private afterMove(): void {
     if (!this.guide || !this.state || this.phase !== 'playing') return;
-    if (this.guide.ids.every((id) => !this.state!.arrows.has(id))) {
+    if (!this.guide.ids.length || this.guide.ids.every((id) => !this.state!.arrows.has(id))) {
       this.guide = null;
       this.ui.hideTip();
       return;
@@ -794,14 +947,21 @@ export class GameManager {
     }
   }
 
-  private tickTimer(dt: number): void {
+  private trackPlayTime(dt: number): void {
     if (this.phase !== 'playing' || !this.state || this.state.won || this.platform.adPlaying || this.ui.overlayOpen) return;
     this.playTime += dt;
-    const sec = Math.floor(this.playTime);
-    if (sec !== this.shownSecond) {
-      this.shownSecond = sec;
-      this.ui.setTimer(this.playTime);
-    }
+    // Still thinking after a while: the hint badge gives a gentle reminder. Not
+    // while a hint or guide hand is already showing, or once the board is stuck
+    // (the restart button has the player's attention then).
+    this.idleTime += dt;
+    const quiet = this.idleTime >= HINT_IDLE_SECONDS && !this.hint && this.handArrow < 0 && !this.state.stuck && this.busy.size === 0;
+    this.ui.nudgeHint(quiet);
+  }
+
+  /** The player did something: the idle reminder stops and its clock starts again. */
+  private noteActivity(): void {
+    this.idleTime = 0;
+    this.ui.nudgeHint(false);
   }
 
   private checkWin(): void {
@@ -811,32 +971,29 @@ export class GameManager {
     const completed = this.level;
     this.save.update({
       highestCompleted: Math.max(this.save.data.highestCompleted, completed),
-      currentLevel: Math.min(MAX_LEVEL, completed + 1),
+      currentLevel: Math.min(this.lastLevel, completed + 1),
       tutorialDone: this.save.data.tutorialDone || completed >= 3,
     });
-    // Rate the run: hearts for accuracy, time for efficiency.
+    // Stars are the hearts left: thinking well counts, not speed (hints are free to use).
     const hearts = this.state.hearts;
+    const stars = starsFor(hearts);
+    // A replay never lowers a level's best stars. The time is shown, never rated.
     const time = this.playTime;
-    const target = targetTimeFor(this.state.level);
-    const stars = starsFor(hearts, time, target);
     const rec = this.save.recordResult(completed, stars, time);
     const result = {
       level: completed,
       stars,
       hearts,
       time,
-      target,
-      bestTime: rec.best,
-      newBest: !rec.firstClear && (rec.newBestTime || rec.newBestStars),
+      newBest: !rec.firstClear && rec.newBestStars,
     };
-    this.ui.setTimer(time);
     const clearedState = this.state;
     this.audio.boardAway();
     this.anim.add(new LevelTransitionAnim(this.root, 'away', 0.3, () => {
       if (this.phase !== 'complete' || this.state !== clearedState) return;
       this.audio.complete();
       this.audio.popper();
-      this.ui.showComplete(result);
+      this.ui.showComplete(result, completed < this.lastLevel, this.mazeLevels ? undefined : this.lastLevel);
     }));
   }
 
@@ -849,12 +1006,12 @@ export class GameManager {
   }
 
   async nextLevel(): Promise<void> {
-    if (this.phase !== 'complete') return;
+    if (this.phase !== 'complete' || this.level >= this.lastLevel) return;
     this.audio.click();
     this.phase = 'transition';
     // No ads between levels: rewarded ads are only ever offered for hints.
     // Card out first, then the new board and its HUD come in together.
-    const next = Math.min(MAX_LEVEL, this.level + 1);
+    const next = Math.min(this.lastLevel, this.level + 1);
     this.ui.closeComplete(() => this.loadLevel(next, 'next'));
   }
 
@@ -882,12 +1039,19 @@ export class GameManager {
   }
 
   async useHint(): Promise<void> {
+    this.noteActivity();
     // One hint at a time: while one is showing (or an ad is loading), extra
     // presses do nothing, so a hint can never be charged twice.
     if (this.phase !== 'playing' || !this.state || this.hint || this.hintAdPending) return;
     if (this.save.data.hints <= 0) {
       this.audio.click();
       await this.refillHints();
+      return;
+    }
+    if (this.state.stuck) {
+      // No move can win any more: the honest hint is "restart". Free of charge.
+      this.audio.click();
+      this.ui.nudgeRestart();
       return;
     }
     const move = this.findHintMove();
@@ -916,7 +1080,7 @@ export class GameManager {
    */
   private async refillHints(): Promise<void> {
     this.hintAdPending = true;
-    // The timer and the board wait while the ad plays.
+    // The board waits while the ad plays.
     this.phase = 'paused';
     this.pausedFrom = 'playing';
     const level = this.level;
@@ -942,9 +1106,10 @@ export class GameManager {
   findHintMove(): Move | null {
     if (!this.state) return null;
     const st = this.state;
-    const moves = st.freeMoves().filter((m) => groupOf(st.arrows, st.arrows.get(m.id)!).every((g) => !this.busy.has(g.id)));
+    // safeMoves = every clear move, except on one-use-hole levels: there only moves that keep the board finishable.
+    const moves = st.safeMoves().filter((m) => groupOf(st.arrows, st.arrows.get(m.id)!).every((g) => !this.busy.has(g.id) && (g.ghostFrom === undefined || !this.busy.has(g.ghostFrom))));
     if (!moves.length) return null;
-    const res = solve(st.grid.width, st.grid.height, [...st.arrows.values()], st.rubbers);
+    const res = solve(st.grid.width, st.grid.height, [...st.arrows.values()], st.rubbers, st.routeHoles);
     let best = moves[0];
     let bestN = -1;
     for (const m of moves) {
@@ -1018,10 +1183,16 @@ export class GameManager {
     const ins = this.ui.insets();
     const w = window.innerWidth;
     const h = window.innerHeight;
-    // Corner buttons only constrain the board when the screen is tall/narrow.
-    const bottom = w > h * 1.15 ? 14 : ins.bottom;
     const { width, height } = lv;
-    this.cam.fit(width, height, w, h, ins.top, bottom, immediate, lv.arrows.length);
+    // Keep room between the HUD and the pencil-anchored introduction.
+    if (lv.profile === 'tutorial' && (lv.level === 2 || lv.mechanics?.[lv.mechanics.length - 1] === 'double')) {
+      ins.top += 68;
+    }
+    this.cam.fit(width, height, w, h, ins, immediate, {
+      pencils: lv.arrows.length,
+      compact: this.interactions,
+      rotation: BOARD_TWIST,
+    });
     const rect = this.cam.boardRect(width, height);
     this.env.layout(rect);
     this.desk.layout(this.cam, w, h);
@@ -1042,7 +1213,7 @@ export class GameManager {
     this.lastTime = now;
     this.elapsed += dt;
     if (document.hidden) return;
-    this.tickTimer(Math.min(1, raw));
+    this.trackPlayTime(Math.min(1, raw));
 
     const animating = this.anim.active && this.phase !== 'paused' && !this.platform.adPlaying;
     if (animating) this.anim.update(dt);
@@ -1064,7 +1235,8 @@ export class GameManager {
 
     // Idle life (blinks, glances, breathing) is cosmetic; it is rendered at a
     // reduced ~30 fps when nothing else is moving, to save battery.
-    const idle = this.phase !== 'paused' && !this.platform.adPlaying && this.views.size > 0;
+    const idle = this.phase !== 'paused' && !this.platform.adPlaying && this.root.visible &&
+      this.views.size > 0;
     if (idle) for (const v of this.views.values()) v.updateIdle(dt, this.elapsed);
     this.idleFrame = !this.idleFrame;
     if (qualityChanged || animating || camMoving || this.needsRender || (idle && this.idleFrame)) {
@@ -1081,7 +1253,7 @@ export class GameManager {
   jumpTo(level: number): void {
     this.customLevel = null;
     this.ui.hideOverlays();
-    this.loadLevel(Math.max(1, Math.min(MAX_LEVEL, Math.floor(level))), 'next');
+    this.loadLevel(Math.max(1, Math.min(this.lastLevel, Math.floor(level))), 'next');
   }
 
   /** Dev-only: drop cached levels and rebuild the current one (debug mechanic switches). */
@@ -1092,6 +1264,11 @@ export class GameManager {
 
   /** Dev-only: load a hand-authored level (e.g. the visual test scene). */
   loadCustom(data: LevelData): void {
+    const errors = [...boardPlacementErrors(data), ...ghostLayoutErrors(data.arrows)];
+    for (const hit of tapedPortalConflicts(data)) {
+      errors.push(`Pencil ${hit.pencil} (taped to ${hit.partner}) crosses portal ${hit.portal + 1} ${hit.end}`);
+    }
+    if (errors.length) throw new Error(errors.join(', '));
     this.customLevel = data;
     this.ui.hideOverlays();
     this.loadLevel(data.level, 'next', data);

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { boardOutline } from './boardOutline';
 
 /**
- * The board is a spiral notebook lying on the table:
+ * The board is a sticker notebook lying on the table:
  *  - a sheet of graph paper whose grid lines fall on the cell edges, with a
- *    punched holes and a slight page-block thickness,
- *  - silver spiral rings along the top edge,
+ *    slight page-block thickness,
  *  - a coloured notebook cover behind the page (its colour changes per world),
  *  - and, like the pencils, a sticker edge: deeper-shade ink line, white
  *    die-cut margin and a hard printed shadow on the table.
@@ -40,7 +40,7 @@ export const NOTEBOOK_COVER_COLORS: Readonly<Record<Kind, string>> = {
 
 const PAPER = { top: '#fffdf7', side: '#ebe1d2', ink: '#bba78f', margin: '#f2848a' };
 
-/** Cover reaches this far past the page (world units); extra room at the top for the spiral. */
+/** Cover reaches this far past the page (world units); measured from the paper edge. */
 const COVER = { x: 0.28, top: 0.3, bottom: 0.3, radius: 0.32, thick: 0.05 };
 const PAGE = { radius: 0.12, thick: 0.045 };
 /** Sticker edges: deeper-shade ink line, white die-cut margin, hard printed shadow. */
@@ -221,71 +221,63 @@ export class BoardRenderer {
     return m;
   }
 
-  /** Flat rounded rectangle (or ring, when `hole` is given) lying at height y. */
-  private flatRect(w: number, d: number, r: number, y: number, mat: THREE.Material, order: number, dx = 0, dz = 0): void {
-    const s = new THREE.Shape();
-    roundedRectPath(s, w, d, r);
-    const g = new THREE.ShapeGeometry(s, 16);
-    g.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.position.set(dx, y, dz);
+  private flatShape(shape: THREE.Shape, y: number, mat: THREE.Material, order: number, z = 0): void {
+    const geometry = new THREE.ShapeGeometry(shape, 12).rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(0, y, z);
     mesh.renderOrder = order;
     this.meshes.push(mesh);
     this.group.add(mesh);
   }
 
-  build(width: number, height: number, kind: Kind = 'garden'): void {
+  build(width: number, height: number, kind: Kind = 'garden', mask?: readonly string[]): void {
     this.clear();
     this.width = width;
     this.height = height;
+
     const W = width + BOARD.padding * 2;
     const D = height + BOARD.padding * 2;
-    const cm = this.cover(kind);
-
-    // Cover: a coloured board behind the page, offset upward for the spiral.
-    const cw = W + COVER.x * 2;
-    const cd = D + COVER.top + COVER.bottom;
-    const cz = (COVER.bottom - COVER.top) / 2;
-    const cy = -PAGE.thick - 0.004;
-    const cs = new THREE.Shape();
-    roundedRectPath(cs, cw, cd, COVER.radius);
-    const coverGeom = extrudeUp(cs, COVER.thick, 0.02, 10);
-    coverGeom.translate(0, cy - COVER.thick, cz);
-    this.add(coverGeom, cm.cover);
-    // Sticker edge around the whole notebook.
-    const by = cy - COVER.thick - 0.002;
-    const c2 = STICK.cut * 2;
-    this.flatRect(cw + c2, cd + c2, COVER.radius + STICK.cut, by - 0.003, this.shadowMat, -7, 0, cz + STICK.shadowZ);
-    this.flatRect(cw + c2, cd + c2, COVER.radius + STICK.cut, by - 0.002, this.cutMat, -6.8, 0, cz);
-    this.flatRect(cw + STICK.ink * 2, cd + STICK.ink * 2, COVER.radius + STICK.ink, by - 0.001, cm.ink, -6.5, 0, cz);
-
-    // Page block: paper with a little thickness, a warm ink line where it meets the cover.
     const seed = (width * 7.13 + height * 3.71) % 6.28;
-    const inkShape = new THREE.Shape();
-    paperPath(inkShape, W, D, PAGE.radius, seed, 0.025);
-    const ink = new THREE.ShapeGeometry(inkShape).rotateX(-Math.PI / 2);
-    const inkMesh = new THREE.Mesh(ink, this.pageInkMat);
-    inkMesh.position.set(0, cy + 0.001, 0.012);
-    inkMesh.renderOrder = -5;
-    this.meshes.push(inkMesh);
-    this.group.add(inkMesh);
-    const ps = new THREE.Shape();
-    paperPath(ps, W, D, PAGE.radius, seed);
-    const pageGeom = extrudeUp(ps, PAGE.thick, 0.012, 6);
-    pageGeom.translate(0, -PAGE.thick, 0);
-    this.add(pageGeom, this.pageMat);
+    const contour = mask?.some((row) => row.includes('.')) ? boardOutline(mask) : undefined;
+    const coverShapes = (grow: number) => {
+      // A one-cell notch stays open even after adding the white sticker edge.
+      if (contour) return contour(0.27 + grow, COVER.radius);
+      const shape = new THREE.Shape();
+      roundedRectPath(shape, W + 2 * (COVER.x + grow), D + COVER.top + COVER.bottom + 2 * grow, COVER.radius + grow);
+      return [shape];
+    };
+    const paperShapes = (grow: number) => {
+      if (contour) return contour(0.065 + grow, PAGE.radius);
+      const shape = new THREE.Shape();
+      paperPath(shape, W, D, PAGE.radius, seed, grow);
+      return [shape];
+    };
 
-    // Printed top: graph grid aligned to the cells.
-    const tg = new THREE.ShapeGeometry(ps, 6);
-    const uv = tg.attributes.uv as THREE.BufferAttribute;
-    const tp = tg.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, tp.getX(i) + 0.5 + (width % 2) * 0.5, tp.getY(i) + 0.5 + (height % 2) * 0.5);
-    tg.rotateX(-Math.PI / 2);
-    const top = new THREE.Mesh(tg, this.pageTopMat);
-    top.position.y = 0.001;
-    this.meshes.push(top);
-    this.group.add(top);
+    const cm = this.cover(kind);
+    const coverTop = -PAGE.thick - 0.004;
+    const backing = coverTop - COVER.thick - 0.002;
+    for (const shape of coverShapes(STICK.cut)) {
+      this.flatShape(shape, backing - 0.003, this.shadowMat, -7, STICK.shadowZ);
+      this.flatShape(shape, backing - 0.002, this.cutMat, -6.8);
+    }
+    for (const shape of coverShapes(STICK.ink)) this.flatShape(shape, backing - 0.001, cm.ink, -6.5);
+    for (const shape of coverShapes(0)) {
+      const geometry = extrudeUp(shape, COVER.thick, 0.02, 10);
+      this.add(geometry.translate(0, coverTop - COVER.thick, 0), cm.cover);
+    }
 
+    for (const shape of paperShapes(0.025)) this.flatShape(shape, coverTop + 0.001, this.pageInkMat, -5, 0.012);
+    for (const shape of paperShapes(0)) {
+      const page = extrudeUp(shape, PAGE.thick, 0.012, 6);
+      this.add(page.translate(0, -PAGE.thick, 0), this.pageMat);
+
+      // One texture repeat per cell, aligned to edges throughout the silhouette.
+      const graph = new THREE.ShapeGeometry(shape, 6);
+      const uv = graph.attributes.uv as THREE.BufferAttribute;
+      const pos = graph.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) + width / 2, pos.getY(i) + height / 2);
+      this.add(graph.rotateX(-Math.PI / 2).translate(0, 0.001, 0), this.pageTopMat);
+    }
   }
 
   private add(g: THREE.BufferGeometry, mat: THREE.Material): void {

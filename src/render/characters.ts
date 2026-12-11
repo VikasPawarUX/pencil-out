@@ -333,12 +333,12 @@ export function inkFor(colorIndex: number): string {
   return `#${c.getHexString()}`;
 }
 
-export function getOutlineMaterial(kind: 'ink' | 'cut' | 'edge', inkColor: string = STICKER.inkColor): THREE.MeshBasicMaterial {
-  const key = kind === 'ink' ? `ink-${inkColor}` : kind;
+export function getOutlineMaterial(kind: 'ink' | 'cut' | 'edge', inkColor: string = STICKER.inkColor, scale = 1): THREE.MeshBasicMaterial {
+  const key = kind === 'ink' ? `ink-${inkColor}-${scale}` : `${kind}-${scale}`;
   let m = outlineMaterials.get(key);
   if (!m) {
-    const w = kind === 'ink' ? STICKER.ink : STICKER.cut;
-    const shift = kind === 'edge' ? '\ntransformed += vec3(0.0, -0.01, 0.028);' : '';
+    const w = (kind === 'ink' ? STICKER.ink : STICKER.cut) * scale;
+    const shift = kind === 'edge' ? `\ntransformed += vec3(0.0, -0.01, ${(0.028 * scale).toFixed(4)});` : '';
     m = new THREE.MeshBasicMaterial({
       color: kind === 'ink' ? inkColor : kind === 'edge' ? STICKER.edgeColor : STICKER.cutColor,
       toneMapped: false,
@@ -360,7 +360,7 @@ export function getOutlineMaterial(kind: 'ink' | 'cut' | 'edge', inkColor: strin
 }${shift}`,
       );
     };
-    m.customProgramCacheKey = () => `sticker-${kind}-z`;
+    m.customProgramCacheKey = () => `sticker-${kind}-z-${scale}`;
     outlineMaterials.set(key, m);
   }
   return m;

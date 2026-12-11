@@ -1,4 +1,4 @@
-import { ArrowDef, Cell, DX, DY, Dir, End, Rubber, dirBetween } from './types';
+import { ArrowDef, Cell, DX, DY, Dir, End, PencilHole, Rubber, dirBetween } from './types';
 
 /**
  * The move rules, shared by gameplay (PuzzleState), the solver, the analysis,
@@ -83,10 +83,12 @@ export interface MemberCheck {
   free: boolean;
   /** First pencil or rubber in the ray, or -1. */
   blockerId: number;
+  blockerCell?: Cell;
   /** Free cells the tip can advance before contact (or to the edge). */
   freeSteps: number;
   /** Cells from the tip to the board edge. */
   distanceToEdge: number;
+  transit?: PencilHole & { exitDir: Dir; entranceSteps: number; exitSteps: number; blockedAtExit: boolean };
 }
 
 export interface MoveCheck {
@@ -98,14 +100,47 @@ export interface MoveCheck {
   free: boolean;
 }
 
-export function memberCheck(w: number, h: number, occ: Int16Array, a: ArrowDef, end: End): MemberCheck {
+/**
+ * Two-way holes (opt-in per level with `twoWayHoles`): either hole of a pair
+ * takes a pencil in and sends it out of the other. Expressed as each pair
+ * plus its reverse, so moveRoute's "first hole on the ray" rule applies
+ * unchanged. One-way levels pass their holes through as they are.
+ */
+export function passages(holes: readonly PencilHole[], twoWay = false): readonly PencilHole[] {
+  return twoWay ? holes.flatMap((h) => [h, { entrance: h.exit, exit: h.entrance }]) : holes;
+}
+
+/** A passage preserves the leading tip's direction. Taped pairs travel over the holes. */
+export function moveRoute(w: number, h: number, a: ArrowDef, end: End, holes: readonly PencilHole[] = []) {
   const dir = tipDir(a, end);
   const ray = rayFrom(w, h, tipCell(a, end), dir);
-  for (let i = 0; i < ray.length; i++) {
-    const v = occ[ray[i].y * w + ray[i].x];
-    if (v !== -1 && v !== a.id) return { id: a.id, end, dir, free: false, blockerId: v, freeSteps: i, distanceToEdge: ray.length };
-  }
-  return { id: a.id, end, dir, free: true, blockerId: -1, freeSteps: ray.length, distanceToEdge: ray.length };
+  if (!holes.length || a.tape !== undefined) return { ray, transit: undefined };
+  const entrance = ray.findIndex((c) => holes.some((h) => h.entrance.x === c.x && h.entrance.y === c.y));
+  if (entrance < 0) return { ray, transit: undefined };
+  const hole = holes.find((h) => h.entrance.x === ray[entrance].x && h.entrance.y === ray[entrance].y)!;
+  const exitRay = rayFrom(w, h, hole.exit, dir);
+  return {
+    ray: [...ray.slice(0, entrance + 1), hole.exit, ...exitRay],
+    transit: { ...hole, exitDir: dir, entranceSteps: entrance + 1, exitSteps: exitRay.length, blockedAtExit: false },
+  };
+}
+
+export function ghostLocked(a: ArrowDef, arrows: ReadonlyMap<number, ArrowDef>): boolean {
+  return a.ghostFrom !== undefined && arrows.has(a.ghostFrom);
+}
+
+export function memberCheck(w: number, h: number, occ: Int16Array, a: ArrowDef, end: End, holes: readonly PencilHole[] = []): MemberCheck {
+  const dir = tipDir(a, end);
+  const { ray, transit } = moveRoute(w, h, a, end, holes);
+  const blocked = ray.findIndex(({ x, y }) => occ[y * w + x] !== -1 && occ[y * w + x] !== a.id);
+  if (blocked < 0) return { id: a.id, end, dir, free: true, blockerId: -1, freeSteps: ray.length, distanceToEdge: ray.length, transit };
+  const blocker = ray[blocked];
+  const blockedAtExit = !!transit && blocked >= transit.entranceSteps;
+  return {
+    id: a.id, end, dir, free: false, blockerId: occ[blocker.y * w + blocker.x], blockerCell: blocker,
+    freeSteps: blockedAtExit ? transit.entranceSteps - 1 : blocked,
+    distanceToEdge: ray.length, transit: transit && { ...transit, blockedAtExit },
+  };
 }
 
 /** The pencils that move together with `a` (itself, plus its taped partner if still on the board). */
@@ -114,11 +149,16 @@ export function groupOf(arrows: ReadonlyMap<number, ArrowDef>, a: ArrowDef): Arr
   return p ? (p.id < a.id ? [p, a] : [a, p]) : [a];
 }
 
-export function checkMove(w: number, h: number, occ: Int16Array, arrows: ReadonlyMap<number, ArrowDef>, id: number, end: End): MoveCheck | null {
+export function checkMove(w: number, h: number, occ: Int16Array, arrows: ReadonlyMap<number, ArrowDef>, id: number, end: End, holes: readonly PencilHole[] = []): MoveCheck | null {
   const a = arrows.get(id);
   if (!a) return null;
   const e: End = a.double ? end : 0;
-  const members = groupOf(arrows, a).map((m) => memberCheck(w, h, occ, m, m.id === id ? e : 0));
+  if (ghostLocked(a, arrows)) {
+    return { id, end: e, free: false, members: [{
+      id, end: e, dir: tipDir(a, e), free: false, blockerId: a.ghostFrom!, freeSteps: 0, distanceToEdge: 0,
+    }] };
+  }
+  const members = groupOf(arrows, a).map((m) => memberCheck(w, h, occ, m, m.id === id ? e : 0, holes));
   return { id, end: e, members, free: members.every((m) => m.free) };
 }
 
@@ -132,13 +172,13 @@ export interface Move {
  * one per taped pair (listed under whichever pencil comes first). In the
  * map's order, so results are deterministic.
  */
-export function legalMoves(w: number, h: number, occ: Int16Array, arrows: ReadonlyMap<number, ArrowDef>): Move[] {
+export function legalMoves(w: number, h: number, occ: Int16Array, arrows: ReadonlyMap<number, ArrowDef>, holes: readonly PencilHole[] = []): Move[] {
   const out: Move[] = [];
   const listed = new Set<number>();
   for (const a of arrows.values()) {
     if (a.tape !== undefined && listed.has(a.tape)) continue;
     listed.add(a.id);
-    for (const end of endsOf(a)) if (checkMove(w, h, occ, arrows, a.id, end)!.free) out.push({ id: a.id, end });
+    for (const end of endsOf(a)) if (checkMove(w, h, occ, arrows, a.id, end, holes)!.free) out.push({ id: a.id, end });
   }
   return out;
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CreatureView } from './creatureView';
 import { TILE_TOP } from './boardRenderer';
 import { DX, DY, Dir } from '../core/types';
+import { CREATURE } from './creatureGeometry';
 
 export interface Anim {
   /** Returns true when finished. */
@@ -380,7 +381,7 @@ export class LevelTransitionAnim implements Anim {
   private t = 0;
   constructor(
     private readonly root: THREE.Object3D,
-    private readonly mode: 'in' | 'out' | 'away' | 'grow',
+    private readonly mode: 'out' | 'away' | 'grow',
     private readonly duration: number,
     private readonly onDone: () => void,
   ) {}
@@ -399,14 +400,9 @@ export class LevelTransitionAnim implements Anim {
       const e = 1 + 2.1 * v * v * v + 1.1 * v * v;
       this.root.scale.setScalar(Math.max(0.001, e));
       this.root.position.y = 0;
-    } else if (this.mode === 'out') {
-      const e = ease.inQuad(u);
-      this.root.scale.setScalar(1 - 0.12 * e);
-      this.root.position.y = -0.6 * e;
     } else {
-      const e = ease.outBack(u);
-      this.root.scale.setScalar(0.88 + 0.12 * e);
-      this.root.position.y = -0.6 * (1 - ease.outCubic(u));
+      this.root.scale.setScalar(Math.max(0.001, 1 - ease.inQuad(u)));
+      this.root.position.y = 0;
     }
     if (u >= 1) {
       this.onDone();
@@ -575,5 +571,93 @@ export class PencilTrailAnim implements Anim {
     this.parent.remove(this.mesh);
     this.geom.dispose();
     this.mat.dispose();
+  }
+}
+
+/** Shrink a pencil into the entrance, then grow it out of the paired exit. */
+export class HoleEscapeAnim implements Anim {
+  private time = 0;
+  private intakeStarted = false;
+  private entered = false;
+  private left = false;
+  private readonly entrance = new THREE.Vector3();
+  private readonly outlet = new THREE.Vector3();
+  private readonly dx: number;
+  private readonly dz: number;
+
+  constructor(
+    private readonly entry: CreatureView,
+    private readonly exit: CreatureView,
+    private readonly travel: number,
+    private readonly exitTravel: number,
+    private readonly onIntake: () => void,
+    private readonly onTransit: () => void,
+    private readonly onDone: () => void,
+  ) {
+    this.dx = DX[exit.def.dir];
+    this.dz = DY[exit.def.dir];
+    entry.setMood('happy', 2);
+    exit.setMood('happy', 2);
+    exit.group.visible = false;
+    exit.pointOf(0, this.outlet);
+    this.outlet.x -= this.dx * CREATURE.noseExt;
+    this.outlet.z -= this.dz * CREATURE.noseExt;
+  }
+
+  update(dt: number): boolean {
+    this.time += dt;
+    const approach = 0.1 + this.travel * 0.055;
+    const intake = 0.17;
+    const emerge = 0.19;
+    const elapsed = this.time - approach;
+    if (elapsed < 0) {
+      this.entry.setOffset(this.travel * ease.inQuad(this.time / approach));
+      return false;
+    }
+    if (!this.intakeStarted) {
+      this.intakeStarted = true;
+      this.onIntake();
+    }
+    if (elapsed < intake) {
+      this.entry.setOffset(this.travel);
+      this.entry.group.position.set(0, TILE_TOP, 0);
+      this.entry.pointOf(0, this.entrance);
+      this.place(this.entry, this.entrance, 1 - ease.inQuad(elapsed / intake));
+      return false;
+    }
+    if (!this.entered) {
+      this.entered = true;
+      this.entry.group.visible = false;
+      this.exit.group.visible = true;
+      this.onTransit();
+    }
+    const onward = elapsed - intake;
+    const length = this.exit.body.length + 0.05;
+    if (onward < emerge) {
+      const scale = ease.outCubic(onward / emerge);
+      this.place(this.exit, this.outlet, scale, scale * length);
+      return false;
+    }
+    const distance = (onward - emerge) * 16;
+    this.place(this.exit, this.outlet, 1, length + distance);
+    if (distance < this.exitTravel + 1.15) return false;
+    this.left = true;
+    this.exit.dispose();
+    this.onDone();
+    return true;
+  }
+
+  private place(view: CreatureView, anchor: THREE.Vector3, size: number, advance = 0): void {
+    const scale = Math.max(0.001, size);
+    view.group.scale.setScalar(scale);
+    view.group.position.set(
+      anchor.x * (1 - scale) + advance * this.dx,
+      TILE_TOP,
+      anchor.z * (1 - scale) + advance * this.dz,
+    );
+  }
+
+  cancel(): void {
+    if (!this.left) this.exit.dispose();
   }
 }

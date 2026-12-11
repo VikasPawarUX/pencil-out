@@ -9,6 +9,10 @@ export interface Cell {
 }
 
 export interface ArrowDef {
+  /** Id of the regular pencil that must escape before this ghost can move. */
+  ghostFrom?: number;
+  /** Matching barrel pattern, shared by the regular pencil and its ghost. */
+  ghostMark?: number;
   id: number;
   /** Tail first, head last. Consecutive cells are 4-neighbours. */
   cells: Cell[];
@@ -43,6 +47,12 @@ export interface Rubber {
 
 /** Special mechanics a level can contain (generator v4). */
 export type Mechanic = 'double' | 'rubber' | 'tape';
+export type TutorialMechanic = Mechanic | 'hole' | 'ghost';
+
+export interface PencilHole {
+  entrance: Cell;
+  exit: Cell;
+}
 
 export type { ProfileName, PuzzleStructure } from '../config';
 import type { ProfileName, PuzzleStructure } from '../config';
@@ -55,6 +65,8 @@ export interface LevelData {
   level: number;
   width: number;
   height: number;
+  /** Optional placement mask, top row first. '#' is paper and '.' is cut away. */
+  boardMask?: readonly string[];
   arrows: ArrowDef[];
   themeIndex: number;
   /** Board-size tier name from core/difficulty (kept for reference). */
@@ -78,6 +90,16 @@ export interface LevelData {
   validation?: string[];
   /** Rubber obstacles (generator v4; absent = none). */
   rubbers?: Rubber[];
+  holes?: PencilHole[];
+  /**
+   * Each hole patches over after one pencil has gone through it (see
+   * core/holeRules). Set on every curated level with holes (generator v7).
+   */
+  oneUseHoles?: boolean;
+  /** Either hole of a pair works as the way in (see core/moves passages). Set with oneUseHoles. */
+  twoWayHoles?: boolean;
+  /** What a curated level is about (shown in the debug panel). */
+  idea?: string;
   /** Special mechanics on the board (generator v4; absent = a classic level). */
   mechanics?: Mechanic[];
   /**

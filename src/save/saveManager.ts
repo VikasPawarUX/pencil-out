@@ -1,11 +1,11 @@
-import type { Mechanic } from '../core/types';
+import type { TutorialMechanic } from '../core/types';
 import { GENERATOR_VERSION, MAX_HEARTS, MAX_LEVEL, SAVE_KEY, SAVE_VERSION, START_HINTS } from '../config';
 
 /** Best results for one completed level (kept independently of each other). */
 export interface LevelRecord {
   /** Highest star rating achieved (1..3; 0 for levels cleared before stars existed). */
   stars: number;
-  /** Fastest successful completion, in seconds (null if unknown). */
+  /** Fastest successful completion, in seconds (null if unknown). Shown nowhere but tracked; never part of the stars. */
   best: number | null;
 }
 
@@ -51,12 +51,16 @@ export interface SaveData {
   v4UpTo: number;
   /** Levels already reached on the v5 puzzle set keep those layouts. */
   v5UpTo: number;
+  /** Levels above v5UpTo and up to this number keep their generator-v6 layout. */
+  v6UpTo: number;
   /**
    * Special mechanics this player has been shown the tip for. A player whose
    * early levels stay classic still gets each tip the first time a mechanic
    * appears, wherever that is.
    */
-  seenMechanics: Mechanic[];
+  seenMechanics: TutorialMechanic[];
+  /** The "each hole works once" tip has been shown (it appears once per player). */
+  holeTipSeen: boolean;
   /** Hint balance; never refilled automatically (only by a rewarded ad). */
   hints: number;
   /** Chosen UI language code ('' = not chosen yet: follow the browser). */
@@ -76,7 +80,9 @@ const DEFAULTS: SaveData = {
   v3UpTo: 0,
   v4UpTo: 0,
   v5UpTo: 0,
+  v6UpTo: 0,
   seenMechanics: [],
+  holeTipSeen: false,
   language: '',
   hints: START_HINTS,
 };
@@ -85,10 +91,10 @@ const DEFAULTS: SaveData = {
 export class SaveManager {
   data: SaveData;
 
-  constructor() {
+  constructor(private readonly storageKey = SAVE_KEY) {
     this.data = { ...DEFAULTS, levels: {}, seenMechanics: [] };
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(storageKey);
       if (raw) this.data = SaveManager.migrate(JSON.parse(raw));
     } catch {
       /* storage unavailable or corrupt: start fresh */
@@ -150,24 +156,31 @@ export class SaveManager {
     } else if (prevVersion > 5) {
       d.v5UpTo = lvl(o.v5UpTo, 0) ?? 0;
     }
-    if (Array.isArray(o.seenMechanics)) {
-      d.seenMechanics = o.seenMechanics.filter((m): m is Mechanic => m === 'double' || m === 'rubber' || m === 'tape');
+    if (prevVersion === 6) {
+      d.v6UpTo = Math.max(d.v5UpTo, reached);
+    } else if (prevVersion > 6) {
+      d.v6UpTo = lvl(o.v6UpTo, 0) ?? 0;
     }
+    if (Array.isArray(o.seenMechanics)) {
+      d.seenMechanics = o.seenMechanics.filter((m) => m === 'double' || m === 'rubber' || m === 'tape' || m === 'hole' || m === 'ghost');
+    }
+    d.holeTipSeen = o.holeTipSeen === true;
     d.version = SAVE_VERSION;
     return d;
   }
 
   save(): void {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      localStorage.setItem(this.storageKey, JSON.stringify(this.data));
     } catch {
       /* ignore quota / privacy-mode errors */
     }
   }
 
   /**
-   * Store a successful run. Stars and best time only ever improve, and each
-   * is compared on its own (a faster 2-star run keeps an older 3 stars).
+   * Store a successful run. Stars only ever improve: a replay with fewer
+   * hearts left never lowers a level's best. The fastest time is kept separately
+   * (it plays no part in stars).
    */
   recordResult(level: number, stars: number, seconds: number): RecordResult {
     const key = String(level);
@@ -189,6 +202,7 @@ export class SaveManager {
     if (level <= this.data.v3UpTo) return 3;
     if (level <= this.data.v4UpTo) return 4;
     if (level <= this.data.v5UpTo) return 5;
+    if (level <= this.data.v6UpTo) return 6;
     return GENERATOR_VERSION;
   }
 

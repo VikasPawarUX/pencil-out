@@ -1,10 +1,12 @@
-import { DIFFICULTY_PROFILES } from '../config';
+import { campaignMechanicErrors } from '../core/ghostLayout';
+import { CURATED_GENERATOR_VERSION, DIFFICULTY_PROFILES } from '../config';
+import { boardPlacementErrors, tapedPortalConflicts } from '../core/boardLayout';
 import { puzzleGeometryErrors } from '../core/grid';
+import { checkLevel } from '../core/levelCheck';
 import { diversityIssues, generateLevel, levelFingerprint, profileTargets, structureMet } from '../core/generator';
 import type { Composition } from '../core/shapes';
 import { solve } from '../core/solver';
 import type { LevelData } from '../core/types';
-import { targetTimeFor } from '../game/rating';
 
 /**
  * Debug-only batch validation of generated levels. Feed levels in order with
@@ -29,8 +31,8 @@ export interface BatchReport {
   observedStructures: Record<string, number>;
   /** Number of levels by count of pencils free at the start (5 = 5 or more). */
   openings: Record<string, number>;
-  /** Average difficulty score and target time per profile. */
-  profiles: Record<string, { n: number; score: number; target: number; openings: number; depth: number; curvedPct: number; shapeTypes: number; dirs: number; dominantPct: number }>;
+  /** Average difficulty score per profile. */
+  profiles: Record<string, { n: number; score: number; openings: number; depth: number; curvedPct: number; shapeTypes: number; dirs: number; dominantPct: number }>;
   /** Levels (tutorials excluded) that break a shape or direction rule. */
   invalid: { level: number; issues: string }[];
   /** Levels (tutorials excluded) with only straight pencils. */
@@ -107,9 +109,16 @@ export class BatchValidator {
     const inc = (o: Record<string, number>, k: string) => (o[k] = (o[k] ?? 0) + 1);
     L.forEach(({ lv, ms, fp }, i) => {
       const m = lv.metrics;
-      if (!solve(lv.width, lv.height, lv.arrows, lv.rubbers).solvable) r.unsolvable.push(lv.level);
-      const geo = puzzleGeometryErrors(lv.width, lv.height, lv.arrows, lv.rubbers);
+      const curated = lv.generatorVersion === CURATED_GENERATOR_VERSION;
+      const exact = curated ? checkLevel(lv) : undefined;
+      const solvable = exact ? exact.solvable : solve(lv.width, lv.height, lv.arrows, lv.rubbers).solvable;
+      if (!solvable) r.unsolvable.push(lv.level);
+      if (exact) for (const issue of campaignMechanicErrors(lv, exact.usage)) r.mechanicErrors.push(`${lv.level}: ${issue}`);
+      const geo = [...puzzleGeometryErrors(lv.width, lv.height, lv.arrows, lv.rubbers), ...boardPlacementErrors(lv)];
       if (geo.length) r.mechanicErrors.push(`${lv.level}: ${geo[0]}`);
+      for (const hit of tapedPortalConflicts(lv)) {
+        r.mechanicErrors.push(`${lv.level}: pencil ${hit.pencil} crosses portal ${hit.portal + 1} ${hit.end}`);
+      }
       if (!lv.mechanics) r.mechanics.classic++;
       for (const k of lv.mechanics ?? []) inc(r.mechanics.levels, k);
       r.mechanics.double += m.special.double;
@@ -131,11 +140,9 @@ export class BatchValidator {
       if (structureMet(lv.plannedStructure, m)) r.structureMet++;
       inc(r.observedStructures, m.structure);
       inc(r.openings, m.initialFree >= 5 ? '5+' : String(m.initialFree));
-      const target = targetTimeFor(lv) ?? 0;
-      const p = (r.profiles[lv.profile] ??= { n: 0, score: 0, target: 0, openings: 0, depth: 0, curvedPct: 0, shapeTypes: 0, dirs: 0, dominantPct: 0 });
+      const p = (r.profiles[lv.profile] ??= { n: 0, score: 0, openings: 0, depth: 0, curvedPct: 0, shapeTypes: 0, dirs: 0, dominantPct: 0 });
       p.n++;
       p.score += m.score;
-      p.target += target;
       p.openings += m.initialFree;
       p.depth += m.depth;
       const c = m.composition;
@@ -146,7 +153,7 @@ export class BatchValidator {
       for (const [k, v] of Object.entries(c.shapeCounts)) r.shapeMix[k] = (r.shapeMix[k] ?? 0) + v;
 
       // Shape and direction rules (hand-made tutorials are exempt).
-      if (lv.level > 3 && lv.profile !== 'tutorial') {
+      if (!curated && lv.level > 3 && lv.profile !== 'tutorial') {
         if (c.curved === 0) r.allStraight.push(lv.level);
         const issues = lv.validation ?? diversityIssues(lv.profile, lv.arrows.length, c);
         if (issues.length) r.invalid.push({ level: lv.level, issues: issues.join(', ') });
@@ -190,7 +197,6 @@ export class BatchValidator {
     r.structureMet = L.length ? r.structureMet / L.length : 0;
     for (const p of Object.values(r.profiles)) {
       p.score = Math.round((p.score / p.n) * 10) / 10;
-      p.target = Math.round(p.target / p.n);
       p.openings = Math.round((p.openings / p.n) * 100) / 100;
       p.depth = Math.round((p.depth / p.n) * 10) / 10;
       p.curvedPct = Math.round((p.curvedPct / p.n) * 100);
@@ -230,7 +236,7 @@ export function formatReport(r: BatchReport): string {
     `neighbours sharing (of ${r.repeats.pairs}): size ${r.repeats.size}, lead shape ${r.repeats.leadShape}, lead direction ${r.repeats.leadDir}, structure ${r.repeats.structure}`,
     `same lead shape 3+ in a row: ${list(r.shapeStreaks.map((s) => `${s.from}-${s.to} ${s.shape}`), 8)}`,
     ...Object.entries(r.profiles).map(
-      ([k, p]) => `${k.padEnd(8)} n=${p.n} score=${p.score} openings=${p.openings} depth=${p.depth} target=${p.target}s curved=${p.curvedPct}% shapes=${p.shapeTypes} dirs=${p.dirs} dominant=${p.dominantPct}%`,
+      ([k, p]) => `${k.padEnd(8)} n=${p.n} score=${p.score} openings=${p.openings} depth=${p.depth} curved=${p.curvedPct}% shapes=${p.shapeTypes} dirs=${p.dirs} dominant=${p.dominantPct}%`,
     ),
   ].join('\n');
 }

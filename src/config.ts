@@ -8,7 +8,9 @@
 export const GLOBAL_SEED = 'ArrowOut3D::global::2026';
 export const STRATEGY_GENERATOR_VERSION = 5;
 export const EARLY_LEVELS_GENERATOR_VERSION = 6;
-export const GENERATOR_VERSION = EARLY_LEVELS_GENERATOR_VERSION;
+/** Levels 1-100 are fixed, curated boards (src/levels/curated); later levels stay on v6. */
+export const CURATED_GENERATOR_VERSION = 7;
+export const GENERATOR_VERSION = CURATED_GENERATOR_VERSION;
 export const SPECIAL_MECHANICS_GENERATOR_VERSION = 4;
 /**
  * The classic layouts (generator v3) are frozen: version 4 builds every level
@@ -52,10 +54,15 @@ export const ADS_ENABLED = true;
 export const MAX_HEARTS = 3;
 
 /** Hints a brand-new player starts with. The balance carries over between levels and sessions. */
-export const START_HINTS = 5;
+export const START_HINTS = 10;
 /** Hints granted for one completed rewarded ad (only when the balance is 0). */
 export const HINTS_PER_REWARD = 5;
+/** Seconds without a move before the hint badge gives a gentle reminder. */
+export const HINT_IDLE_SECONDS = 5;
+/** Highest level number a save may hold (kept high so no stored record is ever dropped). */
 export const MAX_LEVEL = 100000;
+/** The game has exactly this many levels: the curated set (src/levels/curated). */
+export const LEVEL_COUNT = 100;
 
 /** Arrow colour palette (index is stored in level data). */
 export const PALETTE: readonly string[] = [
@@ -103,8 +110,9 @@ export const SAVE_KEY = 'arrowout3d.save';
  * 4: adds `v3UpTo` (levels kept on generator v3) and `seenMechanics`.
  * 5: adds `v4UpTo` so already-reached levels retain their v4 layout.
  * 6: adds `v5UpTo` so already-reached levels retain their v5 layout.
+ * 7: adds `v6UpTo` so already-reached levels retain their v6 layout.
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 // ------------------------------------------------------------------ level design
 // Everything that shapes puzzle difficulty lives here so it can be tuned after
@@ -234,36 +242,6 @@ export const SHAPE_PROFILES: Record<ProfileName, ShapeProfile> = {
  * smaller boards need `minDirsSmall`.
  */
 export const DIRECTION_RULES = { largeFrom: 6, minDirsLarge: 3, minDirsSmall: 2, maxDominantPct: 50 };
-
-/**
- * Star-rating target time, worked out from the generated puzzle itself (no
- * per-difficulty fixed times). Every term counts one thing once:
- *   base observation
- * + perMove      x required successful moves (a taped pair is one move)
- * + perForced    x steps with exactly one possible move (finding it)
- * + perDepth     x dependency layers (chains to plan through)
- * + perMissingOpening x openings short of `openingsAtEase` at the start
- * + perDouble / perRubber / perTape x special elements
- * + the unavoidable animation wait (see ESCAPE_ANIM): once per dependency
- *   layer the next pencil must wait for its blocker to slide out of its path.
- * Rounded up to whole seconds, at least `min`. Same level + generator version
- * = same target for everyone. Tutorial levels have no target. All values are
- * starting points for play-test tuning.
- */
-export const TARGET_TIME = {
-  base: 3,
-  perMove: 1.5,
-  perForced: 0.5,
-  perDepth: 0.75,
-  perMissingOpening: 0.5,
-  openingsAtEase: 3,
-  perDouble: 1,
-  perRubber: 0.5,
-  perTape: 1.5,
-  /** Typical distance from a pencil's head to the board edge, in cells (for the wait). */
-  waitEdgeDistance: 2.5,
-  min: 6,
-};
 
 /**
  * The escape slide (render/animationController EscapeAnim uses these): a

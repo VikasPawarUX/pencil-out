@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { GENERATOR_VERSION, MAX_HEARTS, MECHANIC_MILESTONES } from '../src/config';
+import { EARLY_LEVELS_GENERATOR_VERSION, GENERATOR_VERSION, MAX_HEARTS, MECHANIC_MILESTONES } from '../src/config';
 import { generateLevel, levelFingerprint } from '../src/core/generator';
 import { doubleFits, mechanicTutorialAt, mechanicsFor } from '../src/core/mechanics';
 import { RUBBER_ID_BASE, buildOcc, endsOf, groupOf, isRubberId, memberCheck, rubberCells, tapeAnchor, tipRay } from '../src/core/moves';
 import { Rng } from '../src/core/rng';
 import { solve } from '../src/core/solver';
 import { LevelData } from '../src/core/types';
-import { complexityTargetTime } from '../src/game/rating';
 import { PuzzleState } from '../src/game/puzzleState';
 import { SaveManager } from '../src/save/saveManager';
 
 const N = 1000;
 const levels: LevelData[] = [];
-for (let l = 1; l <= N; l++) levels.push(generateLevel(l));
+// The generator's mechanic rules, on its own output (v6; levels 1-100 are curated since v7).
+for (let l = 1; l <= N; l++) levels.push(generateLevel(l, EARLY_LEVELS_GENERATOR_VERSION));
 const special = levels.filter((l) => l.mechanics);
 const M = MECHANIC_MILESTONES;
 
@@ -208,19 +208,11 @@ describe('rules: gameplay, solver and hints agree', () => {
 describe('determinism, timing and saves', () => {
   it('rebuilds special levels identically', () => {
     for (const lv of special.filter((_, i) => i % 23 === 0)) {
-      const again = generateLevel(lv.level);
+      const again = generateLevel(lv.level, EARLY_LEVELS_GENERATOR_VERSION);
       expect(levelFingerprint(again)).toBe(levelFingerprint(lv));
       expect(again.rubbers).toEqual(lv.rubbers);
       expect(again.metrics).toEqual(lv.metrics);
     }
-  });
-
-  it('gives special mechanics a little more target time, classic levels none', () => {
-    const base = { arrowCount: 10, depth: 4, forcedMoves: 3, initialFree: 2, avgLength: 3.5 };
-    const none = complexityTargetTime({ ...base, special: { regular: 10, double: 0, rubber: 0, tape: 0, initialMoves: 2, trapEnds: 0, blockingRubbers: 0, linkedTapes: 0 } });
-    expect(none).toBe(complexityTargetTime(base));
-    const some = complexityTargetTime({ ...base, special: { regular: 7, double: 1, rubber: 1, tape: 1, initialMoves: 2, trapEnds: 1, blockingRubbers: 1, linkedTapes: 1 } });
-    expect(some).toBeGreaterThan(none);
   });
 
   it('keeps the classic layouts a v3-era player already reached', () => {

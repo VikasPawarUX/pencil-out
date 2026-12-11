@@ -364,6 +364,22 @@ export class AudioManager {
     this.knock(1050, 0.04);
   }
 
+  ghostActivate(): void {
+    this.tone(480, 0.14, { gain: 0.045, to: 660, attack: 0.02 });
+    this.tone(740, 0.18, { gain: 0.032, delay: 0.065 });
+  }
+
+  portalIn(): void {
+    this.noiseBurst(0.17, 2300, 2.2, 0.13, 460);
+    this.tone(620, 0.16, { gain: 0.095, to: 210, attack: 0.035 });
+  }
+
+  portalOut(): void {
+    this.tone(270, 0.095, { gain: 0.13, to: 530 });
+    this.tone(820, 0.11, { gain: 0.055, to: 1120, delay: 0.016 });
+    this.noiseBurst(0.065, 1350, 2, 0.065, 2900);
+  }
+
   /** Bump: a hollow wood-on-wood "tok-tok" with a soft thud. */
   bump(color = 0): void {
     const v = semi([0, 3, 5, -2, -4, 2, 7, -5][color % 8] ?? 0);

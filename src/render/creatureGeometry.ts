@@ -289,6 +289,7 @@ export class CreatureBodyGeometry {
     private readonly line: Centerline,
     /** Double-headed: a sharpened cone at the back too, instead of eraser and ferrule. */
     private readonly double = false,
+    private readonly shadowScale = 1,
   ) {
     const L = line.sHead + CREATURE.noseExt;
     this.length = L;
@@ -553,13 +554,13 @@ export class CreatureBodyGeometry {
       this.line.sample(offset + uc, t);
       const along = u - uc; // beyond a cap centre: move along the end tangent
       // Cast away from the light source.
-      const cx = t.x + t.tx * along + SHADOW_OFFSET.x;
-      const cz = t.z + t.tz * along + SHADOW_OFFSET.z;
+      const cx = t.x + t.tx * along + SHADOW_OFFSET.x * this.shadowScale;
+      const cz = t.z + t.tz * along + SHADOW_OFFSET.z * this.shadowScale;
       const { hw: bodyHw, edge } = this.halfWidth(u);
-      const hw = bodyHw + CREATURE.shadowGrow;
+      const hw = bodyHw * this.widthScale + CREATURE.shadowGrow * this.shadowScale;
       const inner = Math.sqrt(Math.max(0, hw * hw - edge * edge));
       const outer = Math.sqrt(Math.max(0, (hw + m) * (hw + m) - edge * edge));
-      const a = 0.3 * smooth((hw + m - edge) / m);
+      const a = 0.3 * this.shadowScale * smooth((hw + m - edge) / m);
       const sx = -t.tz;
       const sz = t.tx;
       const lat = [-outer, -inner, inner, outer];

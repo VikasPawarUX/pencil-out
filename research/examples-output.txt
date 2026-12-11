@@ -1,0 +1,188 @@
+
+=== E1 Rubber in Plain Sight (6x6, rules: current) ===
+    0  1  2  3  4  5
+ 0 s   . 1*  .  .  .
+ 1 Sv  .  .  . 2o  .
+ 2  .  . t  T> Q^  .
+ 3 2*  .  .  . q   .
+ 4  .  .  .  .  .  .
+ 5 p  P>  . 1o  . ##
+Free at start: P
+Free but looks blocked (straight line hits something; a hole saves it): P
+Blocked but tempting: Q [holeDetour], S [far]
+[current] solvable true; states 5; dead-end states 0; decision states 0; safe first moves 1/1
+[current] solution: P → S → Q → T
+profile: free moves per step 1.00, forced 4/4, traps 3, waves 4, scan-to-find 5.4 cells
+
+=== E2 The Hub (6x6, rules: current) ===
+    0  1  2  3  4  5
+ 0  .  . a   . ##  .
+ 1  .  . Av  .  . x 
+ 2 ## D< d  d  D> x 
+ 3 c  C>  . B^  . Xv
+ 4  .  .  . b   .  .
+ 5  .  .  . y  y  Y>
+Free at start: Y
+Blocked but tempting: D← [rubberBehind]
+[current] solvable true; states 9; dead-end states 0; decision states 0; safe first moves 1/1
+[current] solution: Y → X → D→ → A → B → C
+profile: free moves per step 1.17, forced 5/6, traps 1, waves 5, scan-to-find 4.1 cells
+
+=== E3 Half a Pair (5x7, rules: current) ===
+    0  1  2  3  4
+ 0 e   . C< c   .
+ 1 Ev  .  .  . f 
+ 2  .  .  .  . f 
+ 3  .  .  .  . Fv
+ 4  . A^ B^  .  .
+ 5  . a  b  G< g 
+ 6  . a  b   .  .
+Free at start: E
+Blocked but tempting: A [tape+far], B [far]
+[current] solvable true; states 6; dead-end states 0; decision states 0; safe first moves 1/1
+[current] solution: E → C → A → G → F
+profile: free moves per step 1.00, forced 5/5, traps 4, waves 5, scan-to-find 8.6 cells
+
+=== E4 Remote Control (7x7, rules: current) ===
+    0  1  2  3  4  5  6
+ 0 m  1o ##            
+ 1 m  L^ K^            
+ 2 Mv l  Kv            
+ 3  .  .  .  .  .  .  .
+ 4  .  .  . r  r  R> S^
+ 5  .  .  .  .  . 1* s 
+ 6 b  b  B>  .  .  . s 
+Free at start: S
+Blocked but tempting: L [holeDetour], M [far], B [far], K↓ [far], K↑ [rubberBehind]
+[current] solvable true; states 16; dead-end states 0; decision states 0; safe first moves 1/1
+[current] solution: S → R → L → B → M → K↓
+profile: free moves per step 1.50, forced 3/6, traps 13, waves 3, scan-to-find 7.2 cells
+
+=== E5 Two Lanes (6x6, rules: current) ===
+    0  1  2  3  4  5
+ 0  .  .  . D< d  d 
+ 1 ## c  C>  .  . F^
+ 2  .  .  .  .  . f 
+ 3 G^  . A^ B^  . f 
+ 4 g   . a  b   . f 
+ 5 Gv  . a  b   .  .
+Free at start: D, G↓
+Blocked but tempting: G↑ [rubberBehind+otherEnd]
+[current] solvable true; states 10; dead-end states 0; decision states 0; safe first moves 2/2
+[current] solution: D → F → C → A → G↓
+profile: free moves per step 1.80, forced 1/5, traps 7, waves 4, scan-to-find 4.7 cells
+
+=== E6 Wrong Way Round (7x6, rules: current) ===
+    0  1  2  3  4  5  6
+ 0  .  .  .  .  .  .  .
+ 1 ## D< d  d  d  D>  .
+ 2 p   . r     S^  . Q^
+ 3 Pv  . Rv    s   . q 
+ 4  . E< e  e  e  E> ##
+ 5  .  .  .  .  .  .  .
+Free at start: D→, E←, P, Q
+Blocked but tempting: D← [rubberBehind+otherEnd], E→ [rubberBehind+otherEnd]
+[current] solvable true; states 36; dead-end states 0; decision states 0; safe first moves 4/4
+[current] solution: D→ → E← → P → Q → R → S
+profile: free moves per step 3.00, forced 1/6, traps 3, waves 2, scan-to-find 2.1 cells
+
+=== E7 Full Toolbox (7x7, rules: current) ===
+    0  1  2  3  4  5  6
+ 0  .  .  .  .  .  .  .
+ 1  .  .  .  . k  k  K>
+ 2 ## D< d  D>  . 1o  .
+ 3  .  .  .  . P^  .  .
+ 4  . A^ B^  . Pv  . M^
+ 5  . a  b  N< n  1* m 
+ 6  . a  b   .  .  . m 
+Free at start: K
+Blocked but tempting: D→ [holeDetour], D← [rubberBehind]
+[current] solvable true; states 11; dead-end states 0; decision states 0; safe first moves 1/1
+[current] solution: K → M → D→ → A → N → P↑
+profile: free moves per step 1.67, forced 2/6, traps 7, waves 5, scan-to-find 6.1 cells
+
+=== E8 Everyone Looks Free (6x6, rules: current) ===
+    0  1  2  3  4  5
+ 0  .  .  .  .  .  .
+ 1 a  A>  . 1o  .  .
+ 2  .  .  .  . 2o D^
+ 3  .  .  .  .  . d 
+ 4  .  . 1*  . B^ 2*
+ 5 c  C>  .  . b   .
+Free at start: D
+Blocked but tempting: A [holeDetour], B [holeDetour]
+[current] solvable true; states 6; dead-end states 0; decision states 0; safe first moves 1/1
+[current] solution: D → B → A → C
+profile: free moves per step 1.25, forced 3/4, traps 3, waves 3, scan-to-find 6.0 cells
+
+=== V1 One Hole, Two Customers (6x6, rules: oneUseHoles) ===
+    0  1  2  3  4  5
+ 0  .  .  . b   .  .
+ 1  .  .  . Bv  .  .
+ 2 a  A>  . 1o  . ##
+ 3  .  .  .  .  .  .
+ 4  .  . D^ c  C>  .
+ 5 1*  . d   .  .  .
+Free at start: B, C, D
+Free but looks blocked (straight line hits something; a hole saves it): B
+Blocked but tempting: A [remote]
+[current] solvable true; states 12; dead-end states 0; decision states 0; safe first moves 3/3
+[current] solution: B → C → D → A
+[oneUseHoles] solvable true; states 11; dead-end states 4; decision states 4; safe first moves 2/3
+[oneUseHoles] solution: C → D → A → B
+  first move B → LOST (no way to finish)
+  first move C → still winnable
+  first move D → still winnable
+
+=== V2 The Tempting End (6x6, rules: oneUseHoles) ===
+    0  1  2  3  4  5
+ 0  .  .  .  .  . 1*
+ 1 ##  .  .  . g   .
+ 2  .  .  .  . Gv  .
+ 3 1o D< d  D>  . E^
+ 4 F^  .  .  .  . e 
+ 5 f   .  .  .  .  .
+Free at start: D←, E, F, G
+Free but looks blocked (straight line hits something; a hole saves it): F
+Blocked but tempting: D→ [otherEnd]
+[current] solvable true; states 16; dead-end states 0; decision states 0; safe first moves 4/4
+[current] solution: D← → E → F → G
+[oneUseHoles] solvable true; states 18; dead-end states 4; decision states 4; safe first moves 3/4
+[oneUseHoles] solution: E → D→ → F → G
+  first move D← → LOST (no way to finish)
+  first move E → still winnable
+  first move F → still winnable
+  first move G → still winnable
+
+=== V3 Queue at the Hole (7x7, rules: oneUseHoles) ===
+    0  1  2  3  4  5  6
+ 0  .  .  .  .  .  .  .
+ 1  .  .  .  .  .  . 1*
+ 2  .  .  .  .  .  .  .
+ 3 a  A>  . 1o D< D> ##
+ 4  .  .  .  . T^ U^  .
+ 5 e  E>  . B^ t  u   .
+ 6  .  .  . b  t  u   .
+Free at start: A, B, D←
+Free but looks blocked (straight line hits something; a hole saves it): A, D←
+Blocked but tempting: D→ [rubberBehind+otherEnd]
+[current] solvable true; states 14; dead-end states 0; decision states 0; safe first moves 3/3
+[current] solution: A → B → D← → T → E
+[oneUseHoles] solvable true; states 14; dead-end states 6; decision states 1; safe first moves 1/3
+[oneUseHoles] solution: A → B → D← → T → E
+  first move A → still winnable
+  first move B → LOST (no way to finish)
+  first move D← → LOST (no way to finish)
+
+=== N1 Make Room (6x6, rules: nudge) ===
+    0  1  2  3  4  5
+ 0 c  c  c  c  c   .
+ 1 Cv  .  .  . B^  .
+ 2 a  A>  .  . b   .
+ 3  .  .  .  .  .  .
+ 4  .  .  .  .  .  .
+ 5  .  .  .  .  .  .
+Free at start: none
+[current] solvable false; states 1; dead-end states 1; decision states 0; safe first moves 0/0
+[nudge] solvable true; states 5; dead-end states 0; decision states 0; safe first moves 1/1
+[nudge] solution: A → C → B → A

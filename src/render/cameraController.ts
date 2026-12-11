@@ -37,33 +37,27 @@ export class CameraController {
     this.camera.lookAt(0, 0, 0);
   }
 
-  /**
-   * Nearly top-down: just enough tilt to show depth while faces stay readable.
-   * @param insetTop / insetBottom CSS pixels reserved for the HUD.
-   */
-  fit(boardW: number, boardH: number, viewW: number, viewH: number, insetTop: number, insetBottom: number, immediate: boolean, pencils = Infinity): void {
+  /** Fit the notebook and its shadow between the HUD and safe-area margins. */
+  fit(
+    boardW: number, boardH: number, viewW: number, viewH: number,
+    insets: { top: number; bottom: number; sides: number }, immediate: boolean,
+    { pencils, compact, rotation }: { pencils: number; compact: boolean; rotation: number },
+  ): void {
     this.viewW = viewW;
     this.viewH = viewH;
-    // The whole mat sticker (die-cut margin and printed shadow) stays on
-    // screen, with a little breathing room.
-    const marginX = MAT_EXTENT.x + (viewW < viewH ? 0.06 : 0.25);
-    const marginY = MAT_EXTENT.z * Math.cos(this.tilt) + MAT_EXTENT.shadowZ + 0.08;
-    // Small boards are framed as if they were at least minFrameFor(pencils)
-    // cells: larger when there are only a few pencils, never giant.
-    const availW = viewW - 8;
-    const availH = Math.max(120, viewH - insetTop - insetBottom);
-    const ppuFor = (minFrame: number) => {
-      const fw = Math.max(boardW, minFrame);
-      const fh = Math.max(boardH, minFrame);
-      const halfW = fw / 2 + BOARD.padding + marginX;
-      const halfV = (fh / 2 + BOARD.padding) * Math.cos(this.tilt) + BOARD.thickness * Math.sin(this.tilt) + marginY;
-      return Math.min(availW / (halfW * 2), availH / (halfV * 2));
-    };
-    // The usual framing, and the closer one allowed for few pencils; the
-    // extra zoom stops at MAX_CELL_PX but never makes a board smaller.
-    const usual = ppuFor(MIN_FRAME);
-    this.targetPpu = Math.min(ppuFor(minFrameFor(pencils)), Math.max(usual, MAX_CELL_PX));
-    this.targetCenterY = insetTop + availH / 2;
+    const margin = 12;
+    const availW = Math.max(1, viewW - 2 * (insets.sides + margin));
+    const availH = Math.max(1, viewH - insets.top - insets.bottom);
+    const cos = Math.abs(Math.cos(rotation));
+    const sin = Math.abs(Math.sin(rotation));
+    const frame = minFrameFor(pencils);
+    const halfW = Math.max(boardW, frame) / 2 + BOARD.padding + MAT_EXTENT.x;
+    const halfD = Math.max(boardH, frame) / 2 + BOARD.padding + MAT_EXTENT.z + MAT_EXTENT.shadowZ;
+    const halfX = halfW * cos + halfD * sin;
+    const halfY = (halfD * cos + halfW * sin) * Math.cos(this.tilt) + BOARD.thickness * Math.sin(this.tilt);
+    const cap = compact ? Math.min(MAX_CELL_PX, 72 + Math.max(0, pencils - 4) * 8) : MAX_CELL_PX;
+    this.targetPpu = Math.min(availW / (halfX * 2), availH / (halfY * 2), cap);
+    this.targetCenterY = insets.top + availH / 2;
     if (immediate || this.ppu === 0) {
       this.ppu = this.targetPpu;
       this.centerY = this.targetCenterY;

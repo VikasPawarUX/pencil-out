@@ -293,7 +293,7 @@ const TAPE_SEGMENTS = TAPE_WRAP_SEGMENTS * 2 + TAPE_BRIDGE_SEGMENTS;
 
 const tapeTextures = new Map<string, THREE.CanvasTexture>();
 /** Paper-textured tape strip: fibres, a faint crepe, torn edges (alpha). */
-function tapeTexture(color: string): THREE.CanvasTexture {
+export function tapeTexture(color: string): THREE.CanvasTexture {
   let t = tapeTextures.get(color);
   if (t) return t;
   const W = 256;

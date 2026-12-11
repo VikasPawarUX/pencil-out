@@ -14,18 +14,32 @@ void pally.load().catch(() => {});
 document.fonts.add(new FontFace('Fredoka', `url(${fredokaUrl}) format('woff2')`, { weight: '300 700', display: 'swap' }));
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
-const game = new GameManager(canvas);
-void game.start();
-
-// Debug tools exist only in development builds (dead-code eliminated in production).
-if (import.meta.env.DEV) {
-  const params = new URLSearchParams(location.search);
-  if (!params.has('nodebug')) {
-    void import('./debug/debug').then((m) => {
-      m.installDebug(game);
-      const lvl = Number(params.get('level'));
-      if (params.has('visualtest')) void import('./debug/visualTest').then((v) => game.loadCustom(v.visualTestLevel()));
-      else if (lvl > 0) game.jumpTo(lvl);
-    });
+async function startGame(): Promise<void> {
+  // Playtest routes and tools are removed from production builds.
+  if (import.meta.env.DEV) {
+    const params = new URLSearchParams(location.search);
+    const interactions = params.has('interactions');
+    const maze = !interactions && params.has('maze');
+    // ?holes: the one-use holes prototype (docs/level-design-proposal.md), with its own save.
+    const holes = !interactions && !maze && params.has('holes');
+    const levels = interactions ? (await import('./debug/interactionPlaytest')).interactionPlaytestLevels()
+      : maze ? (await import('./debug/mazePlaytest')).mazePlaytestLevels()
+      : holes ? (await import('./debug/holePlaytest')).holePlaytestLevels() : undefined;
+    // ?curated=N: the normal game (curated levels 1-100) on its own save, so testing never touches real progress.
+    const curated = !levels && params.has('curated');
+    const saveKey = holes ? 'pencilout.hole-playtest' : curated ? 'pencilout.curated-playtest' : undefined;
+    const game = new GameManager(canvas, levels, interactions, saveKey);
+    const requestedLevel = Number(params.get(interactions ? 'interactions' : maze ? 'maze' : holes ? 'holes' : curated ? 'curated' : 'level'));
+    void game.start(levels && requestedLevel > 0 ? Math.floor(requestedLevel) : undefined);
+    if (!params.has('nodebug')) {
+      void import('./debug/debug').then((m) => {
+        m.installDebug(game, maze, interactions);
+        if (!levels && params.has('visualtest')) void import('./debug/visualTest').then((v) => game.loadCustom(v.visualTestLevel()));
+        else if (!levels && requestedLevel > 0) game.jumpTo(requestedLevel);
+      });
+    }
+    return;
   }
+  await new GameManager(canvas).start();
 }
+void startGame();

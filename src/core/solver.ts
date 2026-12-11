@@ -1,5 +1,5 @@
-import { Move, buildOcc, groupOf, legalMoves, tipRay, vacate } from './moves';
-import { ArrowDef, DX, DY, Rubber } from './types';
+import { Move, buildOcc, groupOf, legalMoves, moveRoute, vacate } from './moves';
+import { ArrowDef, DX, DY, PencilHole, Rubber } from './types';
 
 /**
  * Puzzle solver. Move legality comes from core/moves, the same rules the
@@ -32,6 +32,7 @@ export interface SolveResult {
  * (id per cell, -1 empty; anything else blocks, rubbers included).
  */
 export function simulateExtraction(width: number, height: number, occ: Int16Array, a: ArrowDef): boolean {
+  if (a.ghostFrom !== undefined && occ.includes(a.ghostFrom)) return false;
   const n = a.cells.length;
   // Body as a queue of cell indices, tail first.
   const body: number[] = a.cells.map((c) => c.y * width + c.x);
@@ -63,7 +64,7 @@ function pathBlockers(w: number, occ: Int16Array, cells: { x: number; y: number 
   return list;
 }
 
-export function solve(width: number, height: number, arrows: ArrowDef[], rubbers: readonly Rubber[] = []): SolveResult {
+export function solve(width: number, height: number, arrows: ArrowDef[], rubbers: readonly Rubber[] = [], holes: readonly PencilHole[] = []): SolveResult {
   const byId = new Map(arrows.map((a) => [a.id, a]));
   const occ0 = buildOcc(width, height, arrows, rubbers);
   const occ = occ0.slice();
@@ -74,7 +75,7 @@ export function solve(width: number, height: number, arrows: ArrowDef[], rubbers
   const endUsed = new Map<number, 0 | 1>();
   let initialFree: number[] = [];
   while (left.size > 0) {
-    const wave = legalMoves(width, height, occ, left);
+    const wave = legalMoves(width, height, occ, left, holes);
     if (waves.length === 0) {
       const ids = new Set<number>();
       for (const m of wave) for (const g of groupOf(left, left.get(m.id)!)) ids.add(g.id);
@@ -108,11 +109,13 @@ export function solve(width: number, height: number, arrows: ArrowDef[], rubbers
     let end: 0 | 1 = endUsed.get(a.id) ?? 0;
     if (a.double && !endUsed.has(a.id)) {
       // Unsolved: report the end with fewer blockers.
-      const b0 = pathBlockers(width, occ0, tipRay(width, height, a, 0), new Set([a.id]), byId);
-      const b1 = pathBlockers(width, occ0, tipRay(width, height, a, 1), new Set([a.id]), byId);
+      const b0 = pathBlockers(width, occ0, moveRoute(width, height, a, 0, holes).ray, new Set([a.id]), byId);
+      const b1 = pathBlockers(width, occ0, moveRoute(width, height, a, 1, holes).ray, new Set([a.id]), byId);
       end = b1.length < b0.length ? 1 : 0;
     }
-    blockers.set(a.id, pathBlockers(width, occ0, tipRay(width, height, a, a.double ? end : 0), new Set([a.id]), byId));
+    const dependencies = pathBlockers(width, occ0, moveRoute(width, height, a, a.double ? end : 0, holes).ray, new Set([a.id]), byId);
+    if (a.ghostFrom !== undefined && byId.has(a.ghostFrom) && !dependencies.includes(a.ghostFrom)) dependencies.push(a.ghostFrom);
+    blockers.set(a.id, dependencies);
   }
   for (const a of arrows) {
     if (a.tape === undefined || a.tape < a.id || !byId.has(a.tape)) continue;

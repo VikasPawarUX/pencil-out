@@ -1,0 +1,1073 @@
+{
+  "version": 7,
+  "boards": [
+    {
+      "width": 6,
+      "height": 5,
+      "seed": 3025268404,
+      "attempt": 463,
+      "attempts": 480,
+      "routes": [
+        [
+          1,
+          4,
+          "RRRRUL",
+          0
+        ],
+        [
+          3,
+          3,
+          "ULDLU",
+          1
+        ],
+        [
+          0,
+          4,
+          "UUUR",
+          3
+        ],
+        [
+          2,
+          1,
+          "UL",
+          0
+        ],
+        [
+          4,
+          0,
+          "LDRDRU",
+          4
+        ]
+      ],
+      "diagnostics": {
+        "focus": "winding",
+        "mask": "rectangle",
+        "maskRows": [
+          "######",
+          "######",
+          "######",
+          "######",
+          "######"
+        ],
+        "reverseOrder": [
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 3,
+        "keystoneReach": 3,
+        "bottlenecks": 2,
+        "branches": 2,
+        "distant": 0,
+        "inward": 0.4,
+        "parallel": 11,
+        "nestedTurns": 4,
+        "maxLength": 7,
+        "maxBends": 5,
+        "meanBends": 2.6,
+        "density": 0.9333333333333333,
+        "components": 1,
+        "meanChoices": 1.2,
+        "forced": 0.8,
+        "peakChoices": 2,
+        "structural": 38.1,
+        "visual": 44.3,
+        "scale": 27.299999999999997,
+        "rejections": {
+          "visual": 57,
+          "move pattern": 79,
+          "too many options": 22,
+          "geometry": 1,
+          "coverage": 2,
+          "structure": 7
+        }
+      }
+    },
+    {
+      "width": 7,
+      "height": 5,
+      "seed": 3051015767,
+      "attempt": 262,
+      "attempts": 480,
+      "routes": [
+        [
+          0,
+          3,
+          "URDR",
+          4
+        ],
+        [
+          3,
+          4,
+          "RRRU",
+          1
+        ],
+        [
+          6,
+          2,
+          "LDLULLUR",
+          0
+        ],
+        [
+          6,
+          1,
+          "UL",
+          2
+        ],
+        [
+          5,
+          1,
+          "LUL",
+          1
+        ],
+        [
+          2,
+          0,
+          "LDLU",
+          2
+        ],
+        [
+          2,
+          4,
+          "LL",
+          3
+        ]
+      ],
+      "diagnostics": {
+        "focus": "chain",
+        "mask": "rectangle",
+        "maskRows": [
+          "#######",
+          "#######",
+          "#######",
+          "#######",
+          "#######"
+        ],
+        "reverseOrder": [
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          5,
+          4,
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 5,
+        "keystoneReach": 5,
+        "bottlenecks": 2,
+        "branches": 4,
+        "distant": 0,
+        "inward": 0.42857142857142855,
+        "parallel": 15,
+        "nestedTurns": 5,
+        "maxLength": 9,
+        "maxBends": 6,
+        "meanBends": 2.2857142857142856,
+        "density": 0.9714285714285714,
+        "components": 2,
+        "meanChoices": 1.2380952380952381,
+        "forced": 0.7619047619047619,
+        "peakChoices": 2,
+        "structural": 54.166666666666664,
+        "visual": 46.01428571428571,
+        "scale": 35.9,
+        "rejections": {
+          "structure": 296,
+          "move pattern": 66,
+          "visual": 3,
+          "too many options": 20,
+          "geometry": 2
+        }
+      }
+    },
+    {
+      "width": 7,
+      "height": 6,
+      "seed": 1196262971,
+      "attempt": 160,
+      "attempts": 480,
+      "routes": [
+        [
+          2,
+          2,
+          "LDLDR",
+          4
+        ],
+        [
+          0,
+          5,
+          "RRUURD",
+          0
+        ],
+        [
+          5,
+          5,
+          "URU",
+          4
+        ],
+        [
+          3,
+          5,
+          "RU",
+          3
+        ],
+        [
+          3,
+          2,
+          "RDRURUL",
+          1
+        ],
+        [
+          6,
+          0,
+          "LLDLLUL",
+          2
+        ],
+        [
+          1,
+          1,
+          "LU",
+          3
+        ]
+      ],
+      "diagnostics": {
+        "focus": "single",
+        "mask": "rectangle",
+        "maskRows": [
+          "#######",
+          "#######",
+          "#######",
+          "#######",
+          "#######",
+          "#######"
+        ],
+        "reverseOrder": [
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          5,
+          4,
+          3,
+          3,
+          2,
+          1,
+          0
+        ],
+        "keystone": 6,
+        "keystoneReach": 6,
+        "bottlenecks": 2,
+        "branches": 4,
+        "distant": 0,
+        "inward": 0.5714285714285714,
+        "parallel": 18,
+        "nestedTurns": 4,
+        "maxLength": 8,
+        "maxBends": 6,
+        "meanBends": 3,
+        "density": 0.9285714285714286,
+        "components": 1,
+        "meanChoices": 1.2380952380952381,
+        "forced": 0.7619047619047619,
+        "peakChoices": 2,
+        "structural": 55.46666666666666,
+        "visual": 52,
+        "scale": 36.15,
+        "rejections": {
+          "too many options": 297,
+          "structure": 101,
+          "move pattern": 78,
+          "geometry": 2
+        }
+      }
+    },
+    {
+      "width": 8,
+      "height": 6,
+      "seed": 216170814,
+      "attempt": 142,
+      "attempts": 480,
+      "routes": [
+        [
+          3,
+          4,
+          "LULDLUUR",
+          2
+        ],
+        [
+          4,
+          3,
+          "LULULLUR",
+          4
+        ],
+        [
+          2,
+          0,
+          "RDRDRURD",
+          1
+        ],
+        [
+          5,
+          3,
+          "RRU",
+          3
+        ],
+        [
+          4,
+          0,
+          "RRR",
+          2
+        ],
+        [
+          7,
+          4,
+          "DLULLDLLLL",
+          0
+        ]
+      ],
+      "diagnostics": {
+        "focus": "keystone",
+        "mask": "rectangle",
+        "maskRows": [
+          "########",
+          "########",
+          "########",
+          "########",
+          "########",
+          "########"
+        ],
+        "reverseOrder": [
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          4,
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 4,
+        "keystoneReach": 4,
+        "bottlenecks": 3,
+        "branches": 3,
+        "distant": 0,
+        "inward": 0.5,
+        "parallel": 22,
+        "nestedTurns": 6,
+        "maxLength": 11,
+        "maxBends": 7,
+        "meanBends": 4.166666666666667,
+        "density": 0.9583333333333334,
+        "components": 1,
+        "meanChoices": 1.25,
+        "forced": 0.75,
+        "peakChoices": 2,
+        "structural": 46.7,
+        "visual": 63.333333333333336,
+        "scale": 37.099999999999994,
+        "rejections": {
+          "structure": 274,
+          "visual": 4,
+          "geometry": 2,
+          "move pattern": 65,
+          "keystone reach": 28,
+          "too many options": 1,
+          "coverage": 1
+        }
+      }
+    },
+    {
+      "width": 8,
+      "height": 7,
+      "seed": 2619828947,
+      "attempt": 2,
+      "attempts": 480,
+      "routes": [
+        [
+          6,
+          0,
+          "DLULDLULLDLDR",
+          2
+        ],
+        [
+          7,
+          0,
+          "DDLDRD",
+          0
+        ],
+        [
+          2,
+          2,
+          "RRDRDRDRDL",
+          4
+        ],
+        [
+          4,
+          4,
+          "DRDL",
+          1
+        ],
+        [
+          2,
+          4,
+          "URDDD",
+          2
+        ],
+        [
+          0,
+          6,
+          "RRULLURUL",
+          4
+        ]
+      ],
+      "diagnostics": {
+        "focus": "converge",
+        "mask": "rectangle",
+        "maskRows": [
+          "########",
+          "########",
+          "########",
+          "########",
+          "########",
+          "########",
+          "########"
+        ],
+        "reverseOrder": [
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          4,
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 4,
+        "keystoneReach": 4,
+        "bottlenecks": 3,
+        "branches": 3,
+        "distant": 0,
+        "inward": 0.5,
+        "parallel": 22,
+        "nestedTurns": 8,
+        "maxLength": 14,
+        "maxBends": 11,
+        "meanBends": 5.666666666666667,
+        "density": 0.9464285714285714,
+        "components": 1,
+        "meanChoices": 1.1666666666666667,
+        "forced": 0.8333333333333334,
+        "peakChoices": 2,
+        "structural": 47.86666666666667,
+        "visual": 71.22380952380952,
+        "scale": 40.05,
+        "rejections": {
+          "structure": 200,
+          "move pattern": 63,
+          "converging paths": 6,
+          "visual": 9,
+          "too many options": 11,
+          "coverage": 1
+        }
+      }
+    },
+    {
+      "width": 9,
+      "height": 7,
+      "seed": 1107428901,
+      "attempt": 453,
+      "attempts": 480,
+      "routes": [
+        [
+          2,
+          6,
+          "LLUUR",
+          1
+        ],
+        [
+          5,
+          5,
+          "URULL",
+          1
+        ],
+        [
+          6,
+          2,
+          "RDDDLDLLLU",
+          2
+        ],
+        [
+          2,
+          3,
+          "UUR",
+          3
+        ],
+        [
+          0,
+          0,
+          "DDDRUUURRRRDR",
+          4
+        ],
+        [
+          7,
+          6,
+          "RUUUUULUR",
+          0
+        ]
+      ],
+      "diagnostics": {
+        "focus": "distant",
+        "mask": "rectangle",
+        "maskRows": [
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########"
+        ],
+        "reverseOrder": [
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          4,
+          3,
+          3,
+          2,
+          1,
+          0
+        ],
+        "keystone": 5,
+        "keystoneReach": 5,
+        "bottlenecks": 1,
+        "branches": 3,
+        "distant": 2,
+        "inward": 0.5,
+        "parallel": 19,
+        "nestedTurns": 3,
+        "maxLength": 14,
+        "maxBends": 5,
+        "meanBends": 3.3333333333333335,
+        "density": 0.8095238095238095,
+        "components": 1,
+        "meanChoices": 1.1666666666666667,
+        "forced": 0.8333333333333334,
+        "peakChoices": 2,
+        "structural": 47.166666666666664,
+        "visual": 60.81428571428571,
+        "scale": 39.849999999999994,
+        "rejections": {
+          "too many options": 12,
+          "structure": 324,
+          "visual": 8,
+          "distant blockers": 111,
+          "move pattern": 21
+        }
+      }
+    },
+    {
+      "width": 9,
+      "height": 8,
+      "seed": 3321243200,
+      "attempt": 467,
+      "attempts": 480,
+      "routes": [
+        [
+          8,
+          0,
+          "DDLUULDLDDRDL",
+          3
+        ],
+        [
+          3,
+          0,
+          "DRDDDDRRDL",
+          1
+        ],
+        [
+          2,
+          0,
+          "DDRDDDLDLU",
+          2
+        ],
+        [
+          2,
+          3,
+          "DLU",
+          1
+        ],
+        [
+          1,
+          2,
+          "LDDDDDRRRURDR",
+          4
+        ],
+        [
+          6,
+          7,
+          "RUUUURDDD",
+          0
+        ],
+        [
+          0,
+          1,
+          "RUL",
+          0
+        ]
+      ],
+      "diagnostics": {
+        "focus": "interwoven",
+        "mask": "rectangle",
+        "maskRows": [
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########",
+          "#########"
+        ],
+        "reverseOrder": [
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          5,
+          4,
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 5,
+        "keystoneReach": 5,
+        "bottlenecks": 2,
+        "branches": 4,
+        "distant": 0,
+        "inward": 0.42857142857142855,
+        "parallel": 36,
+        "nestedTurns": 11,
+        "maxLength": 14,
+        "maxBends": 9,
+        "meanBends": 4.714285714285714,
+        "density": 0.9444444444444444,
+        "components": 1,
+        "meanChoices": 1.1904761904761905,
+        "forced": 0.8095238095238095,
+        "peakChoices": 2,
+        "structural": 54.833333333333336,
+        "visual": 80.99047619047619,
+        "scale": 48.3,
+        "rejections": {
+          "structure": 364,
+          "move pattern": 38,
+          "too many options": 6,
+          "visual": 5
+        }
+      }
+    },
+    {
+      "width": 11,
+      "height": 9,
+      "seed": 2092414415,
+      "attempt": 276,
+      "attempts": 480,
+      "routes": [
+        [
+          5,
+          5,
+          "LLLLLUR",
+          0
+        ],
+        [
+          0,
+          3,
+          "RRDR",
+          1
+        ],
+        [
+          7,
+          5,
+          "URULUULD",
+          1
+        ],
+        [
+          5,
+          3,
+          "RD",
+          4
+        ],
+        [
+          6,
+          5,
+          "DDRURURUU",
+          3
+        ],
+        [
+          5,
+          4,
+          "LU",
+          3
+        ]
+      ],
+      "diagnostics": {
+        "focus": "silhouette",
+        "mask": "arrow",
+        "maskRows": [
+          "......#....",
+          "......##...",
+          "......###..",
+          "##########.",
+          "###########",
+          "##########.",
+          "......###..",
+          "......##...",
+          "......#...."
+        ],
+        "reverseOrder": [
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          4,
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 4,
+        "keystoneReach": 4,
+        "bottlenecks": 0,
+        "branches": 4,
+        "distant": 0,
+        "inward": 0.5,
+        "parallel": 14,
+        "nestedTurns": 2,
+        "maxLength": 10,
+        "maxBends": 6,
+        "meanBends": 3,
+        "density": 0.8837209302325582,
+        "components": 1,
+        "meanChoices": 1.3055555555555556,
+        "forced": 0.6944444444444444,
+        "peakChoices": 2,
+        "structural": 40.92222222222222,
+        "visual": 48.27131782945736,
+        "scale": 37.3,
+        "rejections": {
+          "structure": 354,
+          "geometry": 78,
+          "coverage": 42,
+          "move pattern": 2,
+          "visual": 1,
+          "too many options": 1
+        }
+      }
+    },
+    {
+      "width": 11,
+      "height": 9,
+      "seed": 765697244,
+      "attempt": 209,
+      "attempts": 480,
+      "routes": [
+        [
+          5,
+          8,
+          "RRRRURUL",
+          1
+        ],
+        [
+          3,
+          7,
+          "LURURRDDRRRUURRUL",
+          0
+        ],
+        [
+          7,
+          4,
+          "DDLUU",
+          4
+        ],
+        [
+          6,
+          3,
+          "LDLU",
+          3
+        ],
+        [
+          1,
+          6,
+          "URURUUR",
+          1
+        ],
+        [
+          4,
+          7,
+          "DLLLULUUURURUURRRDRUULL",
+          4
+        ],
+        [
+          8,
+          4,
+          "ULURULURRDDDRU",
+          1
+        ],
+        [
+          0,
+          3,
+          "UUU",
+          3
+        ]
+      ],
+      "diagnostics": {
+        "focus": "scale",
+        "mask": "rectangle",
+        "maskRows": [
+          "###########",
+          "###########",
+          "###########",
+          "###########",
+          "###########",
+          "###########",
+          "###########",
+          "###########",
+          "###########"
+        ],
+        "reverseOrder": [
+          7,
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0,
+          0
+        ],
+        "keystone": 7,
+        "keystoneReach": 6,
+        "bottlenecks": 2,
+        "branches": 5,
+        "distant": 1,
+        "inward": 0.375,
+        "parallel": 44,
+        "nestedTurns": 15,
+        "maxLength": 24,
+        "maxBends": 13,
+        "meanBends": 5.875,
+        "density": 0.898989898989899,
+        "components": 1,
+        "meanChoices": 1.2291666666666667,
+        "forced": 0.7708333333333334,
+        "peakChoices": 2,
+        "structural": 63.59166666666666,
+        "visual": 96.2128787878788,
+        "scale": 59.15,
+        "rejections": {
+          "structure": 429,
+          "long paths": 5,
+          "move pattern": 14,
+          "too many options": 6
+        }
+      }
+    },
+    {
+      "width": 12,
+      "height": 10,
+      "seed": 1018201361,
+      "attempt": 21,
+      "attempts": 480,
+      "routes": [
+        [
+          9,
+          2,
+          "LULURRDRRDDL",
+          4
+        ],
+        [
+          8,
+          4,
+          "ULULULLDLD",
+          3
+        ],
+        [
+          4,
+          0,
+          "LDLDLDRDRDDR",
+          0
+        ],
+        [
+          10,
+          6,
+          "URD",
+          2
+        ],
+        [
+          8,
+          7,
+          "URDDRURDDL",
+          0
+        ],
+        [
+          11,
+          4,
+          "LLDLLULULDLDRDDRRDLDL",
+          1
+        ],
+        [
+          1,
+          4,
+          "DRDDRRDD",
+          2
+        ],
+        [
+          2,
+          9,
+          "RUL",
+          4
+        ],
+        [
+          1,
+          9,
+          "LURUULUUU",
+          1
+        ],
+        [
+          2,
+          0,
+          "LDLU",
+          4
+        ]
+      ],
+      "diagnostics": {
+        "focus": "expert",
+        "mask": "rectangle",
+        "maskRows": [
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############"
+        ],
+        "reverseOrder": [
+          9,
+          8,
+          7,
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "depths": [
+          8,
+          7,
+          6,
+          5,
+          4,
+          3,
+          0,
+          2,
+          1,
+          0
+        ],
+        "keystone": 9,
+        "keystoneReach": 8,
+        "bottlenecks": 1,
+        "branches": 6,
+        "distant": 1,
+        "inward": 0.4,
+        "parallel": 46,
+        "nestedTurns": 18,
+        "maxLength": 22,
+        "maxBends": 16,
+        "meanBends": 6.5,
+        "density": 0.85,
+        "components": 1,
+        "meanChoices": 1.2166666666666666,
+        "forced": 0.7833333333333333,
+        "peakChoices": 2,
+        "structural": 75.36666666666666,
+        "visual": 99.1,
+        "scale": 68.69999999999999,
+        "rejections": {
+          "structure": 457,
+          "too many options": 4,
+          "combined challenge": 11,
+          "move pattern": 5,
+          "coverage": 1
+        }
+      }
+    }
+  ]
+}

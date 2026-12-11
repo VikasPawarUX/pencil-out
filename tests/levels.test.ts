@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { DIFFICULTY_PROFILES, GENERATOR_VERSION, PALETTE, THEMES, themeIndexForLevel } from '../src/config';
+import { DIFFICULTY_PROFILES, EARLY_LEVELS_GENERATOR_VERSION, GENERATOR_VERSION, PALETTE, THEMES, themeIndexForLevel } from '../src/config';
 import { boardDims, compositionTargets, diversityIssues, generateLevel, levelFingerprint, planFor, profileShapes, profileTargets } from '../src/core/generator';
 import { generateLevelV1 } from '../src/core/generatorV1';
 import { generateLevelV2 } from '../src/core/generatorV2';
@@ -23,13 +23,18 @@ const GOLDEN = join(here, 'golden.json');
 const GOLDEN_V1 = join(here, 'golden-v1.json');
 const GOLDEN_V2 = join(here, 'golden-v2.json');
 const GOLDEN_V3 = join(here, 'golden-v3.json');
+const GOLDEN_V6 = join(here, 'golden-v6.json');
 
+// The generator's own rules are checked on its output (v6). Since generator v7,
+// levels 1-100 are curated boards instead (tests/curatedLevels.test.ts);
+// v6 still builds every level after 100 and the levels players kept from it.
+const V6 = EARLY_LEVELS_GENERATOR_VERSION;
 // Generate once, timing each level.
 const levels: LevelData[] = [];
 const times: number[] = [];
 for (let l = 1; l <= LEVEL_COUNT; l++) {
   const t0 = performance.now();
-  levels.push(generateLevel(l));
+  levels.push(generateLevel(l, V6));
   times.push(performance.now() - t0);
 }
 
@@ -95,14 +100,15 @@ describe(`first ${LEVEL_COUNT} levels`, () => {
 
   it('are deterministic on repeated generation', () => {
     for (const l of [1, 2, 3, 4, 17, 50, 99, 101, 250, 500, 777, 1000]) {
-      expect(levelFingerprint(generateLevel(l))).toBe(levelFingerprint(levels[l - 1]));
+      expect(levelFingerprint(generateLevel(l, V6))).toBe(levelFingerprint(levels[l - 1]));
     }
   });
 
   it('match the committed golden fingerprints (cross-browser / cross-version guard)', () => {
+    // What players get today: curated levels 1-100, then the generator.
     const current = {
       generatorVersion: GENERATOR_VERSION,
-      fingerprints: levels.map((l) => levelFingerprint(l)),
+      fingerprints: levels.map((l) => levelFingerprint(l.level <= 100 ? generateLevel(l.level) : l)),
     };
     if (!existsSync(GOLDEN) || process.env.UPDATE_GOLDEN) {
       writeFileSync(GOLDEN, JSON.stringify(current, null, 0) + '\n');
@@ -112,6 +118,14 @@ describe(`first ${LEVEL_COUNT} levels`, () => {
     expect(golden.generatorVersion, 'bump GENERATOR_VERSION and regenerate golden.json deliberately').toBe(GENERATOR_VERSION);
     const diffs = current.fingerprints.map((f, i) => (f === golden.fingerprints[i] ? null : i + 1)).filter(Boolean);
     expect(diffs, 'levels whose content changed').toEqual([]);
+  });
+
+  it('keep every v6 layout exactly, for players pinned to it and for every level after 100', () => {
+    const golden = JSON.parse(readFileSync(GOLDEN_V6, 'utf8')) as { generatorVersion: number; fingerprints: string[] };
+    expect(golden.generatorVersion).toBe(6);
+    const diffs = levels.map((l, i) => (levelFingerprint(l) === golden.fingerprints[i] ? null : i + 1)).filter(Boolean);
+    expect(diffs).toEqual([]);
+    for (const l of [101, 250, 1000]) expect(levelFingerprint(generateLevel(l))).toBe(golden.fingerprints[l - 1]);
   });
 
   it('keep every classic (v3) layout exactly, for players pinned to it and as the base of v4', () => {
@@ -135,7 +149,7 @@ describe(`first ${LEVEL_COUNT} levels`, () => {
     const settled = times.map((ms, i) => {
       if (ms < 250) return ms;
       const t0 = performance.now();
-      generateLevel(i + 1);
+      generateLevel(i + 1, V6);
       return Math.min(ms, performance.now() - t0);
     });
     const worst = Math.max(...settled);
