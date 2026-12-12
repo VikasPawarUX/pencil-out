@@ -1,0 +1,1 @@
+The launch screen's desk: the levels 1-2 table (assets/original/prototype/desk-portrait.png), drawn aspect-fill. The Flutter boot screen draws the same image the same way, so the hand-over is seamless.

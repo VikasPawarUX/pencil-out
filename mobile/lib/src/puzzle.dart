@@ -1,0 +1,386 @@
+import 'dart:collection';
+
+import 'level.dart';
+
+enum Tip { head, tail }
+
+typedef Move = ({int id, Tip tip});
+typedef Transit = ({
+  Cell entrance,
+  Cell exit,
+  int entranceSteps,
+  int exitSteps,
+  bool blockedAtExit,
+});
+
+class MemberMove {
+  const MemberMove({
+    required this.id,
+    required this.tip,
+    required this.direction,
+    required this.route,
+    required this.freeSteps,
+    this.blocker,
+    this.blockerCell,
+    this.transit,
+  });
+
+  final int id;
+  final Tip tip;
+  final Direction direction;
+  final List<Cell> route;
+  final int freeSteps;
+  final int? blocker;
+  final Cell? blockerCell;
+  final Transit? transit;
+
+  bool get free => blocker == null;
+}
+
+class MoveCheck {
+  MoveCheck(this.move, Iterable<MemberMove> members)
+    : members = List.unmodifiable(members);
+
+  final Move move;
+  final List<MemberMove> members;
+  bool get free => members.every((member) => member.free);
+}
+
+enum TapOutcome { ignored, blocked, escaped }
+
+typedef TapResult = ({
+  TapOutcome outcome,
+  MoveCheck? check,
+  List<Portal> closed,
+});
+
+/// Rules shared by play, hints and validation for the 100 curated boards.
+/// Every curated portal is two-way and closes after its first successful use.
+class Puzzle {
+  Puzzle(this.level)
+    : _live = {for (final pencil in level.pencils) pencil.id: pencil},
+      _open = [...level.portals];
+
+  final Level level;
+  final Map<int, Pencil> _live;
+  final List<Portal> _open;
+  int _hearts = 3;
+
+  Map<int, Pencil> get live => UnmodifiableMapView(_live);
+  List<Portal> get openPortals => UnmodifiableListView(_open);
+  int get hearts => _hearts;
+  bool get won => _live.isEmpty;
+  bool get lost => _hearts == 0;
+  int get stars => won ? _hearts : 0;
+  bool get stuck =>
+      level.portals.isNotEmpty && !won && !_canFinish(_live, _open, {});
+
+  Cell tipCell(Pencil pencil, Tip tip) =>
+      tip == Tip.head ? pencil.cells.last : pencil.cells.first;
+
+  Direction _direction(Pencil pencil, Tip tip) => tip == Tip.head
+      ? pencil.direction
+      : Direction.between(pencil.cells[1], pencil.cells[0]);
+
+  Tip tipFor(int id, {double? x, double? y}) {
+    final pencil = _live[id];
+    if (pencil == null || !pencil.doubleHeaded) return Tip.head;
+    if (x == null || y == null) {
+      return check((id: id, tip: Tip.head))!.free
+          ? Tip.head
+          : check((id: id, tip: Tip.tail))!.free
+          ? Tip.tail
+          : Tip.head;
+    }
+    double distanceSquared(Cell cell) {
+      final dx = cell.x - x;
+      final dy = cell.y - y;
+      return dx * dx + dy * dy;
+    }
+
+    return distanceSquared(pencil.cells.first) <
+            distanceSquared(pencil.cells.last)
+        ? Tip.tail
+        : Tip.head;
+  }
+
+  List<Pencil> _group(Map<int, Pencil> live, Pencil pencil) {
+    final partner = live[pencil.partner];
+    if (partner == null) return [pencil];
+    return partner.id < pencil.id ? [partner, pencil] : [pencil, partner];
+  }
+
+  Map<Cell, int> _occupancy(Map<int, Pencil> live) => {
+    for (final block in level.woodBlocks)
+      for (final cell in block.cells) cell: block.id,
+    for (final pencil in live.values)
+      for (final cell in pencil.cells) cell: pencil.id,
+  };
+
+  MemberMove _member(
+    Pencil pencil,
+    Tip tip,
+    Map<Cell, int> occupied,
+    List<Portal> portals,
+  ) {
+    final direction = _direction(pencil, tip);
+    var route = level.ray(tipCell(pencil, tip), direction).toList();
+    Transit? transit;
+    if (pencil.partner == null && portals.isNotEmpty) {
+      final exits = {
+        for (final portal in portals) ...{
+          portal.entrance: portal.exit,
+          portal.exit: portal.entrance,
+        },
+      };
+      final entryIndex = route.indexWhere(exits.containsKey);
+      if (entryIndex >= 0) {
+        final entry = route[entryIndex];
+        final exit = exits[entry]!;
+        final farSide = level.ray(exit, direction).toList();
+        route = [...route.take(entryIndex + 1), exit, ...farSide];
+        transit = (
+          entrance: entry,
+          exit: exit,
+          entranceSteps: entryIndex + 1,
+          exitSteps: farSide.length,
+          blockedAtExit: false,
+        );
+      }
+    }
+    final blockedAt = route.indexWhere((cell) {
+      final id = occupied[cell];
+      return id != null && id != pencil.id;
+    });
+    final blockedAtExit = transit != null && blockedAt >= transit.entranceSteps;
+    if (blockedAtExit) {
+      transit = (
+        entrance: transit.entrance,
+        exit: transit.exit,
+        entranceSteps: transit.entranceSteps,
+        exitSteps: transit.exitSteps,
+        blockedAtExit: true,
+      );
+    }
+    return MemberMove(
+      id: pencil.id,
+      tip: tip,
+      direction: direction,
+      route: List.unmodifiable(route),
+      freeSteps: blockedAt < 0
+          ? route.length
+          : blockedAtExit
+          ? transit!.entranceSteps - 1
+          : blockedAt,
+      blockerCell: blockedAt < 0 ? null : route[blockedAt],
+      blocker: blockedAt < 0 ? null : occupied[route[blockedAt]],
+      transit: transit,
+    );
+  }
+
+  MoveCheck? check(Move move) => _check(move, _live, _open, _occupancy(_live));
+
+  MoveCheck? _check(
+    Move move,
+    Map<int, Pencil> live,
+    List<Portal> portals,
+    Map<Cell, int> occupied,
+  ) {
+    final pencil = live[move.id];
+    if (pencil == null) return null;
+    final tip = pencil.doubleHeaded ? move.tip : Tip.head;
+    final actualMove = (id: move.id, tip: tip);
+    if (live.containsKey(pencil.ghostFrom)) {
+      return MoveCheck(actualMove, [
+        MemberMove(
+          id: pencil.id,
+          tip: tip,
+          direction: _direction(pencil, tip),
+          route: const [],
+          freeSteps: 0,
+          blocker: pencil.ghostFrom,
+        ),
+      ]);
+    }
+    return MoveCheck(actualMove, [
+      for (final member in _group(live, pencil))
+        _member(
+          member,
+          member.id == pencil.id ? tip : Tip.head,
+          occupied,
+          portals,
+        ),
+    ]);
+  }
+
+  List<Portal> _closedBy(MoveCheck check, List<Portal> portals) => [
+    for (final portal in portals)
+      if (check.members.any(
+        (member) =>
+            member.transit?.entrance == portal.entrance ||
+            member.transit?.entrance == portal.exit,
+      ))
+        portal,
+  ];
+
+  TapResult tap(Move move) {
+    final pencil = _live[move.id];
+    if (lost || pencil == null || _live.containsKey(pencil.ghostFrom)) {
+      return (outcome: TapOutcome.ignored, check: null, closed: const []);
+    }
+    final checked = check(move)!;
+    if (!checked.free) {
+      _hearts--;
+      return (outcome: TapOutcome.blocked, check: checked, closed: const []);
+    }
+    final closed = _closedBy(checked, _open);
+    for (final member in checked.members) {
+      _live.remove(member.id);
+    }
+    _open.removeWhere(closed.contains);
+    return (outcome: TapOutcome.escaped, check: checked, closed: closed);
+  }
+
+  Iterable<MoveCheck> _legal(
+    Map<int, Pencil> live,
+    List<Portal> portals,
+  ) sync* {
+    final occupied = _occupancy(live);
+    final listed = <int>{};
+    for (final pencil in live.values) {
+      if (listed.contains(pencil.partner)) continue;
+      listed.add(pencil.id);
+      for (final tip in pencil.doubleHeaded ? Tip.values : const [Tip.head]) {
+        final checked = _check(
+          (id: pencil.id, tip: tip),
+          live,
+          portals,
+          occupied,
+        )!;
+        if (checked.free) yield checked;
+      }
+    }
+  }
+
+  Iterable<Move> get freeMoves =>
+      _legal(_live, _open).map((checked) => checked.move);
+
+  bool get solvable => _canFinish(_live, _open, {});
+
+  bool _canFinish(
+    Map<int, Pencil> live,
+    List<Portal> open,
+    Map<String, bool> visited,
+  ) {
+    if (live.isEmpty) return true;
+    final key =
+        '${live.keys.join(',')}/${open.map(level.portals.indexOf).join(',')}';
+    return visited.putIfAbsent(
+      key,
+      () => _legal(
+        live,
+        open,
+      ).any((move) => _canFinishAfter(move, live, open, visited)),
+    );
+  }
+
+  bool _canFinishAfter(
+    MoveCheck move,
+    Map<int, Pencil> live,
+    List<Portal> open,
+    Map<String, bool> visited,
+  ) {
+    final remaining = Map<int, Pencil>.of(live);
+    for (final member in move.members) {
+      remaining.remove(member.id);
+    }
+    final closed = _closedBy(move, open);
+    return _canFinish(
+      remaining,
+      open.where((portal) => !closed.contains(portal)).toList(),
+      visited,
+    );
+  }
+
+  List<MoveCheck> _safeChecks() {
+    final visited = <String, bool>{};
+    return _legal(_live, _open)
+        .where(
+          (move) =>
+              level.portals.isEmpty ||
+              _canFinishAfter(move, _live, _open, visited),
+        )
+        .toList();
+  }
+
+  Iterable<Move> get safeMoves => _safeChecks().map((move) => move.move);
+
+  Move? hint() {
+    final safe = _safeChecks();
+    if (safe.isEmpty) return null;
+    final dependencies = _solverBlockers();
+    var best = safe.first.move;
+    var bestScore = -1;
+    for (final checked in safe) {
+      final ids = checked.members.map((member) => member.id).toSet();
+      final score = dependencies.values
+          .where((blockers) => blockers.any(ids.contains))
+          .length;
+      if (score > bestScore) {
+        best = checked.move;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  // The original hint ranking uses the removal waves of the greedy solver
+  // with the current portal routes held fixed. Exact search above determines
+  // which moves are actually safe when portals can close.
+  Map<int, Set<int>> _solverBlockers() {
+    final live = Map<int, Pencil>.of(_live);
+    final tipUsed = <int, Tip>{};
+    while (live.isNotEmpty) {
+      final wave = _legal(live, _open).toList();
+      if (wave.isEmpty) break;
+      for (final move in wave) {
+        tipUsed.putIfAbsent(move.move.id, () => move.move.tip);
+        for (final member in move.members) {
+          live.remove(member.id);
+        }
+      }
+    }
+    final occupied = _occupancy(_live);
+    Set<int> blockers(Pencil pencil, Tip tip) =>
+        _member(pencil, tip, occupied, _open).route
+            .map((cell) => occupied[cell])
+            .whereType<int>()
+            .where((id) => id != pencil.id && _live.containsKey(id))
+            .toSet();
+
+    final result = <int, Set<int>>{};
+    for (final pencil in _live.values) {
+      var dependency = blockers(pencil, tipUsed[pencil.id] ?? Tip.head);
+      if (pencil.doubleHeaded && !tipUsed.containsKey(pencil.id)) {
+        final tail = blockers(pencil, Tip.tail);
+        if (tail.length < dependency.length) dependency = tail;
+      }
+      final match = pencil.ghostFrom;
+      if (match != null && _live.containsKey(match)) dependency.add(match);
+      result[pencil.id] = dependency;
+    }
+    for (final pencil in _live.values) {
+      final partner = pencil.partner;
+      if (partner == null ||
+          partner < pencil.id ||
+          !result.containsKey(partner)) {
+        continue;
+      }
+      final combined = {...result[pencil.id]!, ...result[partner]!}
+        ..remove(pencil.id)
+        ..remove(partner);
+      result[pencil.id] = result[partner] = combined;
+    }
+    return result;
+  }
+}

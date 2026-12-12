@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen: the table from levels 1-2, filling the window. The
+     Flutter boot screen draws the same image the same way (BoxFit.fill). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><color android:color="#FFECCBAC" /></item>
+    <item>
+        <bitmap
+            android:gravity="fill"
+            android:filter="true"
+            android:src="@drawable/launch_desk" />
+    </item>
+</layer-list>

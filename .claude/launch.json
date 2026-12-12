@@ -3,26 +3,19 @@
   "configurations": [
     {
       "name": "dev",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "sh",
       "runtimeArgs": [
-        "run",
-        "dev",
-        "--",
-        "--port",
-        "5173",
-        "--strictPort"
+        "-c",
+        "cd web && npm run dev -- --port 5173 --strictPort"
       ],
       "port": 5173
     },
     {
       "name": "dist",
-      "runtimeExecutable": "npx",
+      "runtimeExecutable": "sh",
       "runtimeArgs": [
-        "vite",
-        "preview",
-        "--port",
-        "4173",
-        "--strictPort"
+        "-c",
+        "cd web && npx vite preview --port 4173 --strictPort"
       ],
       "port": 4173
     }
