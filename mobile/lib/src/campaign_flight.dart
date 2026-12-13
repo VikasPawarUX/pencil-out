@@ -11,7 +11,16 @@ import 'puzzle.dart';
 
 /// Camera-space movement of the source artwork for campaign boards.
 class CampaignFlight {
-  CampaignFlight(this.pencil, this.move, this.level, {this.bumpTarget});
+  CampaignFlight(
+    this.pencil,
+    this.move,
+    this.level, {
+    this.bumpTarget,
+    this.viewportReach = 14,
+  });
+
+  /// Extra travel in board cells to clear the viewport after leaving paper.
+  final double viewportReach;
 
   final double? bumpTarget;
 
@@ -20,9 +29,113 @@ class CampaignFlight {
   final Pencil pencil;
   final MemberMove move;
 
-  double get _travel => math.max(0, (move.transit?.entranceSteps ?? 0) - .42);
-  double get _approach => .1 + _travel * .055;
-  double get portalCloseTime => _approach + .17;
+  // Each leg has its own centreline. No interpolated segment ever spans
+  // the gap between a pair of mouths. A failed trip rewinds the same clock.
+  static const speed = 12.0;
+  static const intake = .13;
+  late final legs = _legs();
+  List<
+    ({
+      PencilCenterline line,
+      double start,
+      double end,
+      double distance,
+      Transit? portal,
+      int offset,
+    })
+  >
+  _legs() {
+    final result =
+        <
+          ({
+            PencilCenterline line,
+            double start,
+            double end,
+            double distance,
+            Transit? portal,
+            int offset,
+          })
+        >[];
+    final stop = move.collisionIndex ?? move.route.length;
+    var start = 0.0;
+    var offset = 0;
+    var body = _body;
+    for (final portal in <Transit?>[
+      ...move.transits.where((t) => t.entranceSteps <= stop),
+      null,
+    ]) {
+      final end = portal?.entranceSteps ?? stop;
+      final segment = move.route.sublist(offset, end);
+      final last = segment.lastOrNull ?? body.last;
+      final turns = move.bounces.where((b) => b.step > offset && b.step <= end);
+      final extra = turns.lastOrNull?.step == end;
+      if (extra) segment.add(turns.last.outgoing.step(last));
+      final line = PencilCenterline(
+        body,
+        width: level.width,
+        height: level.height,
+        tail: pencil.doubleHeaded ? .42 : .36,
+        route: segment,
+      );
+      final distance =
+          line.end -
+          line.head -
+          (extra ? 1 : 0) +
+          (portal != null
+              ? 0
+              : bumpTarget == null
+              ? _length + 1.2
+              : .18);
+      final until = start + distance / speed;
+      result.add((
+        line: line,
+        start: start,
+        end: until,
+        distance: distance,
+        portal: portal,
+        offset: offset,
+      ));
+      if (portal == null) break;
+      start = until + intake;
+      offset = end + 1;
+      final dir = Direction.between(
+        segment.length > 1 ? segment[segment.length - 2] : body.last,
+        portal.entrance,
+      );
+      body = [
+        for (int k = pencil.cells.length - 1; k >= 0; k--)
+          (x: portal.exit.x - dir.dx * k, y: portal.exit.y - dir.dy * k),
+      ];
+    }
+    return result;
+  }
+
+  ({PencilCenterline line, double distance, double scale}) journey(
+    double time,
+  ) {
+    final clock = bumpTarget == null
+        ? time
+        : math.min(time, math.max(0.0, duration - time));
+    final leg = legs.lastWhere((l) => clock >= l.start);
+    // A successful final leg continues on its outgoing tangent while the
+    // trail fades. Only intake and collision legs stop at their endpoint.
+    final travel = (clock - leg.start) * speed;
+    final d = leg.portal == null && bumpTarget == null
+        ? travel
+        : travel.clamp(0.0, leg.distance);
+    final emerge = leg.offset == 0 ? 1.0 : (d / _length).clamp(0.0, 1.0);
+    final enter = leg.portal == null
+        ? 1.0
+        : 1 -
+              math
+                  .pow(((clock - leg.end) / intake).clamp(0.0, 1.0), 2)
+                  .toDouble();
+    return (line: leg.line, distance: d, scale: emerge * enter);
+  }
+
+  double get portalCloseTime => legs.first.end + intake;
+  double get _travel => legs.first.distance;
+  double get _approach => legs.first.end;
 
   double get _length {
     var length = pencil.cells.length - 1 + (pencil.doubleHeaded ? .84 : .78);
@@ -35,7 +148,68 @@ class CampaignFlight {
     return length;
   }
 
-  double get _leaveDistance => _length - .42 + move.route.length + .94;
+  double get _leaveDistance =>
+      _length -
+      .42 +
+      move.route.length -
+      move.bounces.length * (1 - math.pi / 4) +
+      .94;
+
+  /// A move that turns on a rubber: drawn along its route (see
+  /// [CampaignPencilWarp]) instead of sliding straight.
+  bool get routed => move.bounces.isNotEmpty || move.transits.isNotEmpty;
+
+  List<Cell> get _body =>
+      move.tip == Tip.head ? pencil.cells : pencil.cells.reversed.toList();
+
+  /// The route up to its last turn before the portal (or the end), plus one
+  /// cell past that turn so the line leaves in the new direction.
+  static List<Cell> _turning(List<Cell> route, Iterable<Bounce> turns) {
+    if (turns.isEmpty) return const [];
+    final last = turns.map((b) => b.step).reduce(math.max) - 1;
+    final outgoing = turns.firstWhere((b) => b.step - 1 == last).outgoing;
+    return [...route.take(last + 1), outgoing.step(route[last])];
+  }
+
+  /// The centreline the pencil follows from where it lies: through its
+  /// turns, and for a portal move up to the entrance.
+  late final PencilCenterline path = PencilCenterline(
+    _body,
+    width: level.width,
+    height: level.height,
+    tail: pencil.doubleHeaded ? .42 : .36,
+    route: move.transit != null
+        ? move.route.take(move.transit!.entranceSteps).toList()
+        : _turning(move.route, move.bounces),
+  );
+
+  double get entranceArc => path.end;
+
+  List<({double time, int rubber})> get bounceTimes {
+    final out = <({double time, int rubber})>[];
+    for (final b in move.bounces) {
+      if (b.step > (move.collisionIndex ?? move.route.length)) continue;
+      final leg = move.transit == null
+          ? null
+          : legs.lastWhere((l) => l.offset < b.step);
+      final offset = leg?.offset ?? 0;
+      final d = math.max(
+        .05,
+        b.step -
+            offset -
+            .45 -
+            move.bounces
+                    .where((o) => o.step > offset && o.step < b.step)
+                    .length *
+                (1 - math.pi / 4),
+      );
+      out.add((
+        time: leg == null ? _timeAtDistance(d) : leg.start + d / speed,
+        rubber: b.rubber.id,
+      ));
+    }
+    return out;
+  }
 
   static const _wind = .14;
   static const _capTime = (34 - 10) / 85;
@@ -60,21 +234,24 @@ class CampaignFlight {
 
   /// Source event times: the bump's contact (`BumpAnim.onImpact`), the hop
   /// over the page edge (`EscapeAnim.onHop`), and the portal intake/emerge.
-  double get impactTime => .07 + .045 * (bumpTarget ?? 0);
+  double get impactTime =>
+      move.transit != null ? legs.last.end : .07 + .045 * (bumpTarget ?? 0);
   double get hopTime =>
       _timeAtDistance(math.max(.25, _leaveDistance - _length + .3));
   double get portalInTime => _approach;
 
-  double get leaveTime => move.transit != null
-      ? portalCloseTime + .19 + (move.transit!.exitSteps + 1.15) / 16
-      : _timeAtDistance(_leaveDistance);
+  double get leaveTime =>
+      move.transit != null ? legs.last.end : _timeAtDistance(_leaveDistance);
 
   double get duration {
     final bump = bumpTarget;
+    if (bump != null && move.transit != null) return impactTime * 2 + .09;
     if (bump != null) return .31 + .08 * bump;
     // The run itself, and the trail it leaves until it has faded away.
     return math.max(
-      move.transit != null ? leaveTime : _timeAtDistance(_leaveDistance + 14),
+      move.transit != null
+          ? leaveTime + viewportReach / speed
+          : _timeAtDistance(_leaveDistance + 14),
       trailFade + .55,
     );
   }
@@ -87,7 +264,7 @@ class CampaignFlight {
   /// The tip's travel along its exit at [time] (the trail's sample point).
   double _tipTravel(double time) {
     if (move.transit != null) {
-      return _travel * math.pow((time / _approach).clamp(0.0, 1.0), 2);
+      return math.min(_travel, time * speed);
     }
     return _distance(time);
   }
@@ -117,7 +294,12 @@ class CampaignFlight {
     for (var frame = 0; frame < 60 * 4; frame++) {
       final time = frame * dt;
       final travel = _tipTravel(time);
-      final x = startX + dx * travel, z = startZ + dz * travel;
+      var x = startX + dx * travel, z = startZ + dz * travel;
+      if (routed) {
+        final at = path.sample(path.head + .39 + travel).position;
+        x = at.dx;
+        z = at.dy;
+      }
       final inside =
           x.abs() <= halfWidth && z.abs() <= halfDepth && time < _removedTime;
       if (inside) {
@@ -178,40 +360,22 @@ class CampaignFlight {
     final startingTip = move.tip == Tip.head
         ? pencil.cells.last
         : pencil.cells.first;
-    final portal = bumpTarget == null ? move.transit : null;
+    final portal = move.transit;
     final direction = move.direction;
     final initial = frame.cellCenter(level, startingTip);
     final deviceOrigin = frame.textureRect.topLeft;
     Offset shift(double steps) =>
         frame.project(direction.dx * steps, direction.dy * steps);
     if (portal != null) {
-      if (time < _approach) {
-        final part = (time / _approach).clamp(0.0, 1.0);
-        return (
-          offset: shift(_travel * part * part),
-          pivot: initial - deviceOrigin,
-          scale: 1,
-        );
-      }
-      if (time < portalCloseTime) {
-        final part = ((time - _approach) / .17).clamp(0.0, 1.0);
-        return (
-          offset: shift(_travel),
-          pivot: initial - deviceOrigin,
-          scale: 1 - part * part,
-        );
-      }
-      final emerged = time - portalCloseTime;
-      final part = (emerged / .19).clamp(0.0, 1.0);
-      final scale = 1 - math.pow(1 - part, 3).toDouble();
-      final exit = frame.cellCenter(level, portal.exit);
+      final sample = journey(time);
+      final pos = sample.line
+          .sample(sample.line.head + sample.distance)
+          .position;
       return (
         offset:
-            exit -
-            initial +
-            shift(scale * _length + math.max(0, emerged - .19) * 16),
+            frame.textureRect.center + frame.project(pos.dx, pos.dy) - initial,
         pivot: initial - deviceOrigin,
-        scale: scale,
+        scale: sample.scale,
       );
     }
     if (bumpTarget != null) {
@@ -283,14 +447,16 @@ class CampaignPencilWarp {
     required this.image,
     required this.world,
     required this.sourceScale,
-  }) : line = PencilCenterline(
-         flight.move.tip == Tip.head
-             ? flight.pencil.cells
-             : flight.pencil.cells.reversed.toList(growable: false),
-         width: level.width,
-         height: level.height,
-         tail: flight.pencil.doubleHeaded ? .42 : .36,
-       ),
+  }) : line = flight.routed
+           ? flight.path
+           : PencilCenterline(
+               flight.move.tip == Tip.head
+                   ? flight.pencil.cells
+                   : flight.pencil.cells.reversed.toList(growable: false),
+               width: level.width,
+               height: level.height,
+               tail: flight.pencil.doubleHeaded ? .42 : .36,
+             ),
        shader = ui.ImageShader(
          image,
          TileMode.decal,
@@ -310,21 +476,82 @@ class CampaignPencilWarp {
     image.dispose();
   }
 
-  void paint(Canvas canvas, BoardFrame frame, Size size, double time) {
-    final portal = flight.bumpTarget == null ? flight.move.transit : null;
-    final transform = flight.transform(frame, flight.level, time);
+  /// A move that turns on rubbers: every phase is drawn along centrelines
+  /// (the path to the portal or out, and the path beyond the exit), each
+  /// texture point keeping its arc position along the (straight) pencil.
+  void _paintRouted(Canvas canvas, BoardFrame frame, Size size, double time) {
+    final portal = flight.move.transit;
+    var target = line;
     var distance = flight._distance(time);
+    var scale = 1.0;
     double lift = 0;
     if (portal != null) {
-      if (time < flight._approach) {
-        final u = time / flight._approach;
-        distance = flight._travel * u * u;
-      } else if (time < flight.portalCloseTime) {
-        distance = flight._travel;
-      } else {
-        distance = line.head + .50;
-      }
+      final state = flight.journey(time);
+      target = state.line;
+      distance = state.distance;
+      scale = state.scale;
+      if (scale <= .001) return;
     } else if (flight.bumpTarget == null) {
+      final hopStart = flight._timeAtDistance(
+        math.max(.25, flight._leaveDistance - flight._length + .3),
+      );
+      final phase = ((time - hopStart) / .32).clamp(0.0, 1.0);
+      lift = math.sin(phase * math.pi) * .55 * .454;
+    }
+    final center = size.center(Offset.zero);
+
+    final positions = <Offset>[];
+    final uv = <Offset>[];
+    final length = line.head + .42;
+    final count = (length * 16).ceil();
+    for (var i = 0; i <= count; i++) {
+      final arc = -.18 + i / count * (length + .48);
+      final original = line.sample(arc);
+      final moved = target.sample(
+        target.head + distance + (arc - line.head) * scale,
+      );
+      for (final side in [-.47, .47]) {
+        Offset edge(CenterlineSample sample) =>
+            sample.position +
+            Offset(-sample.tangent.dy, sample.tangent.dx) * side;
+        final previous = edge(original);
+        final current = moved.position + (edge(moved) - moved.position) * scale;
+        final sourcePoint =
+            frame.project(previous.dx, previous.dy) / frame.pixelsPerUnit;
+        positions.add(
+          center +
+              frame
+                  .project(current.dx, current.dy)
+                  .translate(0, -lift * frame.pixelsPerUnit),
+        );
+        uv.add(
+          Offset(
+            (sourcePoint.dx - world.left) * sourceScale,
+            (sourcePoint.dy - world.top) * sourceScale,
+          ),
+        );
+      }
+    }
+    final vertices = ui.Vertices(
+      ui.VertexMode.triangleStrip,
+      positions,
+      textureCoordinates: uv,
+    );
+    canvas.drawVertices(
+      vertices,
+      BlendMode.src,
+      Paint()
+        ..shader = shader
+        ..filterQuality = FilterQuality.medium,
+    );
+    vertices.dispose();
+  }
+
+  void paint(Canvas canvas, BoardFrame frame, Size size, double time) {
+    if (flight.routed) return _paintRouted(canvas, frame, size, time);
+    final distance = flight._distance(time);
+    double lift = 0;
+    if (flight.bumpTarget == null) {
       final hopStart = flight._timeAtDistance(
         math.max(.25, flight._leaveDistance - flight._length + .3),
       );
@@ -349,33 +576,8 @@ class CampaignPencilWarp {
         final sourcePoint =
             frame.project(previous.dx, previous.dy) / frame.pixelsPerUnit;
         final movedPoint = frame.project(current.dx, current.dy);
-        var target =
+        final target =
             center + movedPoint.translate(0, -lift * frame.pixelsPerUnit);
-        if (portal != null && time >= flight._approach) {
-          final direction = flight.move.direction;
-          final wasStraightened = time >= flight.portalCloseTime;
-          final devicePivot = transform.pivot;
-          if (wasStraightened) {
-            final straightened = line.sample(line.head + .5);
-            final shift = frame.project(
-              straightened.position.dx - line.sample(line.head).position.dx,
-              straightened.position.dy - line.sample(line.head).position.dy,
-            );
-            final advance = frame.project(
-              direction.dx * length,
-              direction.dy * length,
-            );
-            target =
-                devicePivot +
-                (target - devicePivot - shift - advance) * transform.scale +
-                transform.offset;
-          } else {
-            target =
-                devicePivot +
-                (target - devicePivot) * transform.scale +
-                transform.offset * (1 - transform.scale);
-          }
-        }
         positions.add(target);
         uv.add(
           Offset(
@@ -395,7 +597,7 @@ class CampaignPencilWarp {
       BlendMode.src,
       Paint()
         ..shader = shader
-        ..filterQuality = FilterQuality.low,
+        ..filterQuality = FilterQuality.medium,
     );
     vertices.dispose();
   }

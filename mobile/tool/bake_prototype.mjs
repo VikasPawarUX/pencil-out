@@ -1,3 +1,4 @@
+import { mobileCatalog } from './mobile_catalog.mjs';
 // Build-time only. Imports the game's existing renderers from its checkout.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,7 +18,7 @@ try {
   const source = await readFile(new URL('./prototype_scene.ts', import.meta.url), 'utf8');
   await writeFile(input, source.replaceAll('@original/', original + '/src/').replaceAll(
     '@three', original + '/node_modules/three/build/three.module.js'));
-  const bundle = await rolldown({ input });
+  const bundle = await rolldown({ input, plugins: [mobileCatalog(original)] });
   const { output: [{ code }] } = await bundle.generate({ format: 'iife' });
   await bundle.close();
   const html = join(temp, 'bake.html');

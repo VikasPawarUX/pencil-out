@@ -156,7 +156,13 @@ class _InfoPainter extends CustomPainter {
 
 /// The sticker bubble both tip styles share (`#toast.anchored`).
 class TipSticker extends StatelessWidget {
-  const TipSticker({super.key, required this.label, required this.maxWidth});
+  const TipSticker({
+    super.key,
+    required this.label,
+    required this.maxWidth,
+    this.hasPointer = false,
+  });
+  final bool hasPointer;
   final String label;
   final double maxWidth;
 
@@ -166,19 +172,22 @@ class TipSticker extends StatelessWidget {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: _paper,
-          border: Border.all(color: _ink, width: 3.5),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x476b4239),
-              spreadRadius: 4,
-              offset: Offset(0, 7),
-            ),
-            BoxShadow(color: _white, spreadRadius: 4),
-          ],
-        ),
+        // Pointed stickers paint the bubble and arrow as one outline.
+        decoration: hasPointer
+            ? const BoxDecoration()
+            : BoxDecoration(
+                color: _paper,
+                border: Border.all(color: _ink, width: 3.5),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x476b4239),
+                    spreadRadius: 4,
+                    offset: Offset(0, 7),
+                  ),
+                  BoxShadow(color: _white, spreadRadius: 4),
+                ],
+              ),
         child: Padding(
           padding: mobile
               ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
@@ -290,14 +299,19 @@ class TeachingTip extends StatefulWidget {
     required this.minTop,
     required this.maxBottom,
     this.hand = false,
+    this.belowFirst = false,
   });
 
   final String? label;
 
+  /// Try the bubble under the target first, pointing up, so it leaves the
+  /// pieces above the target in view.
+  final bool belowFirst;
+
   /// Whether the last obstacle is the guide hand.
   final bool hand;
 
-  /// The pencil's sides, or null to hide.
+  /// The target's sides, or null to hide.
   final TipAnchor? anchor;
 
   /// What the bubble should rather not cover: the other pieces, the hand.
@@ -379,6 +393,7 @@ class _TeachingTipState extends State<TeachingTip>
       widget.minTop,
       widget.maxBottom,
       hand: widget.hand,
+      belowFirst: widget.belowFirst,
     );
     return AnimatedBuilder(
       animation: _pop,
@@ -390,7 +405,7 @@ class _TeachingTipState extends State<TeachingTip>
             : _leaving
             ? 1 - _popCurve.transform(1 - _pop.value)
             : _popCurve.transform(_pop.value);
-        // Popping out of the pointer's tip, i.e. out of the pencil.
+        // Pop out from the pointer's tip.
         final origin = layout.lastTip ?? anchor.top;
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
@@ -405,27 +420,23 @@ class _TeachingTipState extends State<TeachingTip>
           ),
         );
       },
-      child: CustomMultiChildLayout(
-        delegate: layout,
-        children: [
-          LayoutId(
-            id: _TipSide.bubble,
-            child: TipSticker(label: label, maxWidth: tipWidth(context, 32)),
+      child: CustomPaint(
+        painter: _PointerPainter(layout),
+        child: CustomSingleChildLayout(
+          delegate: layout,
+          child: TipSticker(
+            label: label,
+            maxWidth: tipWidth(context, 32),
+            hasPointer: true,
           ),
-          for (final side in _TipSide.pointers)
-            LayoutId(
-              id: side,
-              child: CustomPaint(painter: _PointerPainter(side)),
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Where the bubble sits relative to its pencil (so where its pointer is).
+/// Where the bubble sits relative to its target.
 enum _TipSide {
-  bubble(0),
   above(0),
   below(math.pi),
   right(math.pi / 2),
@@ -433,28 +444,31 @@ enum _TipSide {
 
   const _TipSide(this.turn);
 
-  /// How far the downward pointer is turned to point back at the pencil.
+  /// How far the downward pointer is turned to point back at the target.
   final double turn;
 
   static const pointers = [above, below, right, left];
-  bool get sideways => this == right || this == left;
+  static const belowFirst = [below, above, right, left];
 }
 
-/// Lays the bubble out on each side of the pencil, keeps the placements that
+/// Lays the bubble out on each side of the target, keeps the placements that
 /// fit (12 px inside the screen, inside the HUD band), and uses the one that
-/// covers the least of [obstacles]; the pointer sits at the pencil.
-class _PointerLayout extends MultiChildLayoutDelegate {
+/// covers the least of [obstacles]; the pointer sits at the target.
+class _PointerLayout extends SingleChildLayoutDelegate {
   _PointerLayout(
     this.anchor,
     this.obstacles,
     this.minTop,
     this.maxBottom, {
     required this.hand,
+    this.belowFirst = false,
   });
+
+  final bool belowFirst;
 
   final TipAnchor anchor;
 
-  /// The pencil's own footprint first, then the other pieces, then (with
+  /// The target's footprint first, then the other pieces, then (with
   /// [hand]) the guide hand last.
   final List<Rect> obstacles;
   final bool hand;
@@ -464,18 +478,23 @@ class _PointerLayout extends MultiChildLayoutDelegate {
   /// Where the pointer's tip ended up in the last layout.
   Offset? lastTip;
 
-  /// The pointer box (pointing down), and how far its tip reaches past the
-  /// bubble's edge.
-  static const pointer = Size(36, 26);
+  /// Measured sticker geometry shared with the painter.
+  late Rect bubbleRect;
+  late _TipSide placement;
   static const reach = 13.0;
   static const margin = 12.0;
 
   @override
-  void performLayout(Size size) {
-    final bubble = layoutChild(
-      _TipSide.bubble,
-      BoxConstraints.loose(Size(size.width - 2 * margin, size.height)),
-    );
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.loose(
+        Size(
+          math.max(0, constraints.maxWidth - 2 * margin),
+          constraints.maxHeight,
+        ),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size bubble) {
     double clampX(double x) => x
         .clamp(margin, math.max(margin, size.width - margin - bubble.width))
         .toDouble();
@@ -504,8 +523,6 @@ class _PointerLayout extends MultiChildLayoutDelegate {
           if (left < margin) return null;
           rect =
               Offset(left, clampY(anchor.left.dy - bubble.height / 2)) & bubble;
-        case _TipSide.bubble:
-          return null;
       }
       return rect;
     }
@@ -515,7 +532,7 @@ class _PointerLayout extends MultiChildLayoutDelegate {
       for (final (index, obstacle) in obstacles.indexed) {
         final overlap = rect.intersect(obstacle);
         if (overlap.width > 0 && overlap.height > 0) {
-          // The pencil itself and the guide hand matter most.
+          // The target and the guide hand matter most.
           final weight = index == 0 || index == obstacles.length - 1 && hand
               ? 4
               : 1;
@@ -528,12 +545,13 @@ class _PointerLayout extends MultiChildLayoutDelegate {
     var side = _TipSide.above;
     Rect? best;
     var least = double.infinity;
-    for (final candidate in _TipSide.pointers) {
+    final order = belowFirst ? _TipSide.belowFirst : _TipSide.pointers;
+    for (final candidate in order) {
       final rect = place(candidate);
       if (rect == null) continue;
       // A small bias keeps the natural order (above, below, right, left)
       // when the choices cover about as much.
-      final cost = covered(rect) + _TipSide.pointers.indexOf(candidate) * 40;
+      final cost = covered(rect) + order.indexOf(candidate) * 40;
       if (cost < least) {
         least = cost;
         best = rect;
@@ -547,157 +565,102 @@ class _PointerLayout extends MultiChildLayoutDelegate {
           clampY(anchor.top.dy - reach - bubble.height),
         ) &
         bubble;
-    positionChild(_TipSide.bubble, best.topLeft);
-
-    // The pointer stays clear of the rounded corners.
-    final x = anchor.top.dx;
-    final Offset tip;
-    for (final part in _TipSide.pointers) {
-      final box = part.sideways ? pointer.flipped : pointer;
-      layoutChild(part, BoxConstraints.tight(box));
-    }
-    switch (side) {
-      case _TipSide.above || _TipSide.bubble:
-        final px = x
-            .clamp(best.left + 26, math.max(best.left + 26, best.right - 26))
-            .toDouble();
-        positionChild(side, Offset(px - pointer.width / 2, best.bottom - 9));
-        tip = Offset(px, best.bottom + reach);
-      case _TipSide.below:
-        final px = anchor.bottom.dx
-            .clamp(best.left + 26, math.max(best.left + 26, best.right - 26))
-            .toDouble();
-        positionChild(
-          side,
-          Offset(px - pointer.width / 2, best.top - pointer.height + 9),
-        );
-        tip = Offset(px, best.top - reach);
-      case _TipSide.right:
-        final py = anchor.right.dy
-            .clamp(best.top + 18, math.max(best.top + 18, best.bottom - 18))
-            .toDouble();
-        positionChild(
-          side,
-          Offset(best.left - pointer.height + 9, py - pointer.width / 2),
-        );
-        tip = Offset(best.left - reach, py);
-      case _TipSide.left:
-        final py = anchor.left.dy
-            .clamp(best.top + 18, math.max(best.top + 18, best.bottom - 18))
-            .toDouble();
-        positionChild(side, Offset(best.right - 9, py - pointer.width / 2));
-        tip = Offset(best.right + reach, py);
-    }
-    for (final part in _TipSide.pointers) {
-      if (part != side) positionChild(part, const Offset(-10000, -10000));
-    }
-    lastTip = tip;
+    bubbleRect = best;
+    placement = side;
+    double alongX(double x) => x.clamp(
+      bubbleRect.left + 26,
+      math.max(bubbleRect.left + 26, bubbleRect.right - 26),
+    );
+    double alongY(double y) => y.clamp(
+      bubbleRect.top + 18,
+      math.max(bubbleRect.top + 18, bubbleRect.bottom - 18),
+    );
+    lastTip = switch (side) {
+      _TipSide.above => Offset(alongX(anchor.top.dx), best.bottom + reach),
+      _TipSide.below => Offset(alongX(anchor.bottom.dx), best.top - reach),
+      _TipSide.right => Offset(best.left - reach, alongY(anchor.right.dy)),
+      _TipSide.left => Offset(best.right + reach, alongY(anchor.left.dy)),
+    };
+    return best.topLeft;
   }
 
+  // The matching painter reads the measured geometry of this delegate.
   @override
-  bool shouldRelayout(_PointerLayout oldDelegate) =>
-      anchor != oldDelegate.anchor ||
-      obstacles != oldDelegate.obstacles ||
-      minTop != oldDelegate.minTop ||
-      maxBottom != oldDelegate.maxBottom;
+  bool shouldRelayout(_PointerLayout oldDelegate) => true;
 }
 
-/// `#toast::after`: a 20 px paper square turned 45°, inked on its two outer
-/// sides with a 4 px rounded point, covering the bubble's border where it
-/// joins; with the bubble's white sticker edge and drop shadow carried round
-/// it. Drawn pointing down, turned for the other sides.
+/// Stroke the combined silhouette once. A separate pointer overlay leaves
+/// the rounded end of a single-line sticker visible inside the arrow.
 class _PointerPainter extends CustomPainter {
-  const _PointerPainter(this.side);
-  final _TipSide side;
+  const _PointerPainter(this.layout);
+  final _PointerLayout layout;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas
-      ..translate(size.width / 2, size.height / 2)
-      ..rotate(side.turn)
-      ..translate(
-        -_PointerLayout.pointer.width / 2,
-        -_PointerLayout.pointer.height / 2,
+    final tip = layout.lastTip;
+    if (tip == null) return;
+    const inkWidth = 3.5;
+    final body = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          layout.bubbleRect,
+          const Radius.circular(20),
+        ).deflate(inkWidth / 2),
       );
-    final width = _PointerLayout.pointer.width;
-    // In the box: the bubble's ink border spans y = 5.5 … 9, its white edge
-    // and shadow lie below 9. `bottom: -13px` from the padding box puts the
-    // square's lower edge 9.5 px under the bubble's outer edge.
-    const half = 11.75; // (20 + 3.5) / 2
-    final center = Offset(width / 2, 9 + 9.5 - half);
-    const inset = 3.5 / 2;
-    final outline = Path()
-      ..moveTo(half - inset, -half)
-      ..lineTo(half - inset, half - inset - 4)
-      ..arcToPoint(
-        const Offset(half - inset - 4, half - inset),
-        radius: const Radius.circular(4),
-      )
-      ..lineTo(-half, half - inset);
-    final square = RRect.fromRectAndCorners(
-      Rect.fromCenter(center: Offset.zero, width: 2 * half, height: 2 * half),
-      bottomRight: const Radius.circular(4),
+    final arrow = Path()
+      ..moveTo(-14, -24)
+      ..lineTo(-14, -20)
+      ..lineTo(-2.5, -3)
+      ..quadraticBezierTo(0, -.5, 2.5, -3)
+      ..lineTo(14, -20)
+      ..lineTo(14, -24)
+      ..close();
+    final transform = Matrix4.identity()
+      ..translateByDouble(tip.dx, tip.dy, 0, 1)
+      ..rotateZ(layout.placement.turn);
+    final sticker = Path.combine(
+      PathOperation.union,
+      body,
+      arrow.transform(transform.storage),
     );
-    void inSquare(void Function() draw) {
-      canvas
-        ..save()
-        ..translate(center.dx, center.dy)
-        ..rotate(math.pi / 4);
-      draw();
-      canvas.restore();
+    void layer(Color color, double width) {
+      canvas.drawPath(sticker, Paint()..color = color);
+      canvas.drawPath(
+        sticker,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = width,
+      );
     }
 
-    // Outside the bubble only: its own edge and shadow are already there.
-    canvas
-      ..save()
-      ..clipRect(Rect.fromLTRB(-40, 9, width + 40, 60));
-    // The sticker shadow (`0 7px 0 4px`), straight down on screen.
-    final drop = Offset(7 * math.sin(side.turn), 7 * math.cos(side.turn));
-    // Only where the bubble's own shadow (spread 4, 7 down) is not already.
-    final shadowFrom = switch (side) {
-      _TipSide.above || _TipSide.bubble => 9 + 4 + 7.0,
-      _TipSide.below => 9.0,
-      _ => 9 + 4.0,
-    };
-    canvas
-      ..save()
-      ..clipRect(Rect.fromLTRB(-40, shadowFrom, width + 40, 60))
-      ..translate(drop.dx, drop.dy);
-    inSquare(
-      () => canvas.drawRRect(
-        square.inflate(4 + inset),
-        Paint()..color = const Color(0x476b4239),
-      ),
+    canvas.save();
+    canvas.translate(0, 7);
+    // Use a single composited shadow so the stroke and fill never darken
+    // one another where they meet.
+    canvas.saveLayer(
+      layout.bubbleRect.inflate(24),
+      Paint()..color = const Color(0x47ffffff),
     );
+    layer(_ink, inkWidth + 8);
     canvas.restore();
-    // The white die-cut edge (`0 0 0 4px #fff`).
-    inSquare(
-      () =>
-          canvas.drawRRect(square.inflate(4 + inset), Paint()..color = _white),
+    canvas.restore();
+    layer(_white, inkWidth + 8);
+    canvas.drawPath(sticker, Paint()..color = _paper);
+    canvas.drawPath(
+      sticker,
+      Paint()
+        ..color = _ink
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = inkWidth,
     );
-    canvas.restore();
-
-    // The paper and its ink, covering the bubble's border where they join.
-    canvas
-      ..save()
-      ..clipRect(Rect.fromLTRB(-40, 5, width + 40, 60));
-    inSquare(() {
-      canvas
-        ..drawRRect(square, Paint()..color = _paper)
-        ..drawPath(
-          outline,
-          Paint()
-            ..color = _ink
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.5
-            ..strokeJoin = StrokeJoin.round,
-        );
-    });
-    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_PointerPainter oldDelegate) => oldDelegate.side != side;
+  bool shouldRepaint(_PointerPainter oldDelegate) =>
+      layout != oldDelegate.layout;
 }
 
 /// The start-up splash: the title sticker and a ring of ink dots on the desk
@@ -722,9 +685,9 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
     vsync: this,
     duration: Splash.leaveDuration,
   );
-  late final _dots = AnimationController(
+  late final _sketch = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 960),
+    duration: const Duration(milliseconds: 1800),
   )..repeat();
 
   @override
@@ -737,7 +700,7 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
   void dispose() {
     _enter.dispose();
     _leave.dispose();
-    _dots.dispose();
+    _sketch.dispose();
     super.dispose();
   }
 
@@ -745,7 +708,7 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final logoWidth = math.min(
-      math.min(size.width * .92, size.height * 1.18),
+      math.min(size.width * .92, math.max(0.0, size.height - 88) * 1.85),
       600.0,
     );
     final reduced = MediaQuery.disableAnimationsOf(context);
@@ -756,7 +719,7 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
     );
     return IgnorePointer(
       child: AnimatedBuilder(
-        animation: Listenable.merge([_enter, _leave, _dots]),
+        animation: Listenable.merge([_enter, _leave]),
         builder: (context, _) {
           final enter = reduced
               ? 1.0
@@ -770,7 +733,7 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
             child: Opacity(
               opacity: (enter.clamp(0.0, 1.0) * (1 - leave)).clamp(0.0, 1.0),
               child: Transform.scale(
-                scale: (.92 + .08 * enter) * (1 - .04 * leave),
+                scale: reduced ? 1 : (.92 + .08 * enter) * (1 - .04 * leave),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -800,11 +763,13 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
                     const SizedBox(height: 18),
                     Opacity(
                       opacity: loader,
-                      child: CustomPaint(
-                        size: const Size.square(34),
-                        painter: _LoaderDots(
-                          _dots.lastElapsedDuration?.inMicroseconds ?? 0,
-                          reduced,
+                      child: Semantics(
+                        label: 'Loading',
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: const Size(184, 64),
+                            painter: _SketchLoader(reduced ? null : _sketch),
+                          ),
                         ),
                       ),
                     ),
@@ -819,42 +784,102 @@ class _SplashState extends State<Splash> with TickerProviderStateMixin {
   }
 }
 
-class _LoaderDots extends CustomPainter {
-  const _LoaderDots(this.micros, this.reduced);
-  final int micros;
-  final bool reduced;
+/// The point follows the stroke, then lifts back to the starting edge.
+class _SketchLoader extends CustomPainter {
+  _SketchLoader(this.phase) : super(repaint: phase);
+  final Animation<double>? phase;
+
+  static Offset point(double u) =>
+      Offset(17 + 116 * u, 51 - 3 * u + 3 * math.sin(u * math.pi * 6));
 
   @override
   void paint(Canvas canvas, Size size) {
-    final period = reduced ? 2.4 : .96;
-    final time = micros / 1e6;
-    final center = size.center(Offset.zero);
-    for (var i = 0; i < 8; i++) {
-      // animation-delay: i × 0.12 s − 0.96 s, so every dot is mid-cycle at once.
-      var t = ((time - i * .12 * period / .96 + period) % period) / period;
-      if (t < 0) t += 1;
-      final opacity = t < .7 ? 1 - .8 * t / .7 : .2;
-      final angle = i * math.pi / 4;
-      final at = center + Offset(math.sin(angle) * 13, -math.cos(angle) * 13);
-      canvas.drawCircle(
-        at,
-        4.5,
-        Paint()
-          ..color = const Color(0xfffffdf7).withValues(alpha: .85 * opacity),
-      );
-      canvas.drawCircle(
-        at,
-        3,
-        Paint()..color = const Color(0xff5c3a31).withValues(alpha: opacity),
+    final t = phase?.value ?? .64;
+    final back = Curves.easeInOut.transform(((t - .72) / .28).clamp(0.0, 1.0));
+    final u = Curves.easeInOut.transform((t / .72).clamp(0.0, 1.0));
+    final lift = math.sin(math.pi * back);
+    final tip = point(u - back) - Offset(0, 10 * lift);
+    final path = Path()..moveTo(point(0).dx, point(0).dy);
+    for (var i = 1; i <= 60; i++) {
+      final p = point(u * i / 60);
+      path.lineTo(p.dx, p.dy);
+    }
+    final pen = Paint()..isAntiAlias = true;
+    canvas.drawPath(
+      path,
+      pen
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 3
+        ..color = _ink.withValues(alpha: .88 * (1 - back)),
+    );
+    pen.style = PaintingStyle.fill;
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(tip.dx + 17, 55), width: 42, height: 5),
+      pen
+        ..color = _ink.withValues(alpha: .16 - .08 * lift)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+    pen.maskFilter = null;
+    canvas.save();
+    canvas.translate(tip.dx, tip.dy);
+    canvas.rotate(-.92 + .07 * math.sin(6 * math.pi * u) - .2 * lift);
+    void band(
+      double x,
+      double y,
+      double w,
+      double h,
+      double radius,
+      Color color,
+    ) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, y, w, h),
+          Radius.circular(radius),
+        ),
+        pen..color = color,
       );
     }
+
+    final shape = Path()
+      ..moveTo(0, 0)
+      ..lineTo(12, -6)
+      ..lineTo(52, -6)
+      ..quadraticBezierTo(57, -6, 57, -1)
+      ..lineTo(57, 1)
+      ..quadraticBezierTo(57, 6, 52, 6)
+      ..lineTo(12, 6)
+      ..close();
+    canvas.drawPath(shape, pen..color = const Color(0xffffe0ae));
+    band(43, -6, 14, 12, 5, const Color(0xffff8185));
+    band(12, -6, 31, 12, 1, const Color(0xffffb32e));
+    band(12, -5, 29, 4, 1, const Color(0xffffe374));
+    band(12, 3, 29, 3, 1, const Color(0xffef8525));
+    band(40, -6, 7, 12, 1, const Color(0xff80c7c5));
+    band(41, -4, 5, 2, 1, _paper);
+    band(49, -4, 5, 2, 1, const Color(0xffffc2bd));
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 0)
+        ..lineTo(5, -2.5)
+        ..lineTo(5, 2.5)
+        ..close(),
+      pen..color = _ink,
+    );
+    canvas.drawPath(
+      shape,
+      pen
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 1.7,
+    );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_LoaderDots oldDelegate) => micros != oldDelegate.micros;
+  bool shouldRepaint(_SketchLoader oldDelegate) => phase != oldDelegate.phase;
 }
 
-/// The desk tone behind the splash before the desk itself is drawn.
 class SplashBackdrop extends StatelessWidget {
   const SplashBackdrop({super.key});
 

@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 
 import 'src/campaign_art.dart';
 import 'src/game_strings.dart';
+import 'src/game_music.dart';
 import 'src/level.dart';
+import 'src/level_catalog.dart';
 import 'src/pencil_motion.dart';
 import 'src/play_effects.dart';
 import 'src/player_progress.dart';
@@ -41,21 +43,31 @@ typedef _Boot = ({
   EscapeLibrary library,
 });
 
-Future<_Boot> _load() async {
-  final levels = Level.decodeCatalog(
-    await rootBundle.loadString('assets/original/curatedLevels.json'),
+Future<List<Level>> loadCampaign(AssetBundle bundle) async {
+  final manifest = await AssetManifest.loadFromAssetBundle(bundle);
+  final paths = manifest.listAssets().where(
+    (path) => path.startsWith(levelFolder),
   );
+  return campaignLevels(await readLevelFiles(paths, bundle.loadString));
+}
+
+Future<_Boot> _load(PlayerProgress progress) async {
+  final levels = await loadCampaign(rootBundle);
   final strings = GameStrings.decode(
     await rootBundle.loadString('assets/original/localization.json'),
     WidgetsBinding.instance.platformDispatcher.locales,
   );
-  final progress = await PlayerProgress.load();
-  final initial = levels[progress.level - 1];
+  final initial =
+      levels[progress.level.clamp(1, progress.unlockedLevel(levels.length)) -
+          1];
   final library = await EscapeLibrary.load();
-  if (initial.number <= 2) await library.prepareLevel(initial.number);
+  if (initial.usePrototype) await library.prepareLevel(initial);
+  final art = !initial.usePrototype
+      ? await CampaignArt.load(initial.number)
+      : null;
   return (
     level: initial,
-    art: initial.number > 2 ? await CampaignArt.load(initial.number) : null,
+    art: art,
     progress: progress,
     campaign: levels,
     strings: strings,
@@ -64,9 +76,9 @@ Future<_Boot> _load() async {
 }
 
 /// Start-up: the native launch screen's table carries straight on into
-/// Flutter's first frame; the title and loader pop in over it and stay at
+/// Flutter's first frame; the title and pencil pop in over it and stay at
 /// least [minTitle]. Once everything is loaded, the level's own desk
-/// cross-fades in under the title, the title and loader dissolve, and after
+/// cross-fades in under the title, the title and pencil dissolve, and after
 /// a beat of bare desk the board and HUD come in.
 class PencilOutBoot extends StatefulWidget {
   const PencilOutBoot({super.key, this.launchDesk});
@@ -81,19 +93,28 @@ class PencilOutBoot extends StatefulWidget {
 
 class _PencilOutBootState extends State<PencilOutBoot> {
   _Boot? _boot;
-  bool _deskReady = false;
+  final _music = GameMusic();
+  late final AppLifecycleListener _lifecycle;
   bool _leaving = false;
   bool _started = false;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (!_started) _music.setForeground(state == AppLifecycleState.resumed);
+      },
+    );
     unawaited(_start());
   }
 
   Future<void> _start() async {
     final shown = Stopwatch()..start();
-    final boot = await _load();
+    final progress = await PlayerProgress.load();
+    if (!mounted) return;
+    _music.setEnabled(progress.music);
+    final boot = await _load(progress);
     if (!mounted) return;
     final view = View.of(context);
     final size = view.physicalSize / view.devicePixelRatio;
@@ -105,7 +126,6 @@ class _PencilOutBootState extends State<PencilOutBoot> {
     // The level's desk fades in under the title.
     setState(() {
       _boot = boot;
-      _deskReady = true;
     });
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
@@ -119,6 +139,8 @@ class _PencilOutBootState extends State<PencilOutBoot> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    _music.dispose();
     widget.launchDesk?.dispose();
     super.dispose();
   }
@@ -131,6 +153,7 @@ class _PencilOutBootState extends State<PencilOutBoot> {
         level: boot.level,
         initialArt: boot.art,
         progress: boot.progress,
+        music: _music,
         campaign: boot.campaign,
         strings: boot.strings,
         escapeLibrary: boot.library,
@@ -155,8 +178,10 @@ class _PencilOutBootState extends State<PencilOutBoot> {
               filterQuality: FilterQuality.medium,
             ),
           if (boot != null)
-            AnimatedOpacity(
-              opacity: _deskReady ? 1 : 0,
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              builder: (_, opacity, child) =>
+                  Opacity(opacity: opacity, child: child),
               duration: const Duration(milliseconds: 400),
               curve: Curves.easeInOut,
               child: Image.asset(
@@ -178,6 +203,7 @@ class PencilOut extends StatelessWidget {
     required this.level,
     this.nextLevel,
     this.progress,
+    this.music,
     this.initialArt,
     this.campaign = const [],
     required this.strings,
@@ -187,6 +213,7 @@ class PencilOut extends StatelessWidget {
   final Level level;
   final Level? nextLevel;
   final PlayerProgress? progress;
+  final GameMusic? music;
   final CampaignArt? initialArt;
   final List<Level> campaign;
   final GameStrings strings;
@@ -200,6 +227,7 @@ class PencilOut extends StatelessWidget {
       level: level,
       nextLevel: nextLevel,
       progress: progress,
+      music: music,
       initialArt: initialArt,
       campaign: campaign,
       strings: strings,

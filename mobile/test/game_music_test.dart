@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -31,10 +30,10 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
       final music = GameMusic();
-      music.unlock();
+      music.setEnabled(true);
       await started.future;
       await Future<void>.delayed(Duration.zero);
-      music.unlock();
+      music.setEnabled(true);
       music.setForeground(false);
       music.setForeground(true);
       await Future<void>.delayed(Duration.zero);

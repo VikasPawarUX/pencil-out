@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'board_frame.dart';
+import 'level.dart';
 
 const _assets = 'assets/original/prototype';
 
@@ -19,9 +20,9 @@ class EscapeLibrary {
   ui.ImageShader get graphite => _graphite;
   final _prepared = <int, Map<int, EscapeClip>>{};
 
-  Future<void> prepareLevel(int level) async {
-    if (!_prepared.containsKey(level)) {
-      _prepared[level] = await _decodeLevel(level);
+  Future<void> prepareLevel(Level level) async {
+    if (!_prepared.containsKey(level.number)) {
+      _prepared[level.number] = await _decodeLevel(level);
     }
   }
 
@@ -29,7 +30,7 @@ class EscapeLibrary {
     final metadata =
         jsonDecode(await rootBundle.loadString('$_assets/escape.json'))
             as Map<String, dynamic>;
-    final image = await _loadImage('graphite');
+    final (image, _) = await _loadImage('graphite');
     final shader = ui.ImageShader(
       image,
       TileMode.repeated,
@@ -39,37 +40,88 @@ class EscapeLibrary {
     return EscapeLibrary._(metadata, shader);
   }
 
-  static Future<ui.Image> _loadImage(String name) async {
-    final asset = await rootBundle.load('$_assets/$name.png');
-    final codec = await ui.instantiateImageCodec(
+  static Future<(ui.Image, Offset)> _loadImage(
+    String name, {
+    String extension = 'png',
+    double ratio = 1,
+  }) async {
+    final asset = await rootBundle.load('$_assets/$name.$extension');
+    final buffer = await ui.ImmutableBuffer.fromUint8List(
       asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes),
     );
+    var originalWidth = 0;
+    var originalHeight = 0;
+    final codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (width, height) {
+        originalWidth = width;
+        originalHeight = height;
+        return ui.TargetImageSize(
+          width: (width * ratio).round(),
+          height: (height * ratio).round(),
+        );
+      },
+    );
     try {
-      return (await codec.getNextFrame()).image;
+      final image = (await codec.getNextFrame()).image;
+      return (
+        image,
+        Offset(image.width / originalWidth, image.height / originalHeight),
+      );
     } finally {
       codec.dispose();
     }
   }
 
-  Future<Map<int, EscapeClip>> loadLevel(int level) async =>
-      _prepared.remove(level) ?? await _decodeLevel(level);
+  Future<Map<int, EscapeClip>> loadLevel(Level level) async =>
+      _prepared.remove(level.number) ?? await _decodeLevel(level);
 
-  Future<Map<int, EscapeClip>> _decodeLevel(int level) async {
+  Future<Map<int, EscapeClip>> _decodeLevel(Level level) async {
     final fps = (_metadata['fps'] as num).toDouble();
     final span = (_metadata['span'] as num).toDouble();
     final tile = (_metadata['tile'] as num).toDouble();
-    final columns = _metadata['columns'] as int;
+    final columns = _metadata['columns'] as int?;
+    final extension = (_metadata['extension'] as String?) ?? 'png';
     final clips = _metadata['clips'] as Map<String, dynamic>;
-    final prefix = 'escape-$level-';
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    final density = tile / span;
+    var ratio = 1.0;
+    if (view != null) {
+      final dpr = view.devicePixelRatio;
+      final frame = BoardFrame(
+        level,
+        view.physicalSize / dpr,
+        EdgeInsets.fromViewPadding(view.padding, dpr),
+        devicePixelRatio: dpr,
+      );
+      // Decode straight to the screen's own pixels per cell (the frame keeps
+      // that a multiple of 4, which the 864-pixel clip tiles divide evenly),
+      // so frames draw 1:1 instead of being shrunk on the GPU.
+      ratio = (frame.pixelsPerUnit * dpr / density).clamp(0.0, 1.0);
+    }
+    final prefix = 'escape-${level.number}-';
     final items = await Future.wait(
       clips.entries.where((entry) => entry.key.startsWith(prefix)).map((
         entry,
       ) async {
-        final image = await _loadImage(entry.key);
+        final (image, sourceRatio) = await _loadImage(
+          entry.key,
+          extension: extension,
+          ratio: ratio,
+        );
         final data = entry.value as Map<String, dynamic>;
         return MapEntry(
           int.parse(entry.key.substring(prefix.length)),
-          EscapeClip._(data, fps, span, tile, columns, image, _graphite),
+          EscapeClip._(
+            data,
+            fps,
+            span,
+            tile,
+            columns,
+            image,
+            sourceRatio,
+            _graphite,
+          ),
         );
       }),
     );
@@ -87,13 +139,15 @@ class EscapeClip {
     this.fps,
     this.span,
     this.tile,
-    this.columns,
+    int? columns,
     this.image,
+    this.sourceRatio,
     this._graphite,
   ) : frames = (data['frames'] as List)
           .cast<List>()
           .map((row) => Offset(_number(row[0]), _number(row[1])))
           .toList(growable: false),
+      regions = _regions(data, tile, columns),
       _trail = (data['trail'] as List)
           .cast<List>()
           .map(
@@ -111,9 +165,43 @@ class EscapeClip {
 
   static double _number(Object? n) => (n as num).toDouble();
   final ui.Image image;
+  final Offset sourceRatio;
   final ui.ImageShader _graphite;
   final double fps, span, tile;
-  final int columns;
+  final List<({Rect source, Rect relative})> regions;
+
+  static List<({Rect source, Rect relative})> _regions(
+    Map<String, dynamic> data,
+    double tile,
+    int? columns,
+  ) {
+    final packed = data['rects'] as List?;
+    if (packed != null) {
+      return packed
+          .map((row) {
+            final [x, y, w, h, dx, dy] = (row as List).map(_number).toList();
+            if (w == 0) return (source: Rect.zero, relative: Rect.zero);
+            return (
+              source: Rect.fromLTWH(x, y, w, h).inflate(1),
+              relative: Rect.fromLTWH(dx, dy, w, h).inflate(1),
+            );
+          })
+          .toList(growable: false);
+    }
+    final stride = columns!;
+    return List.generate((data['frames'] as List).length, (index) {
+      return (
+        source: Rect.fromLTWH(
+          (index % stride) * tile,
+          (index ~/ stride) * tile,
+          tile,
+          tile,
+        ),
+        relative: Rect.fromLTWH(-tile / 2, -tile / 2, tile, tile),
+      );
+    }, growable: false);
+  }
+
   final List<Offset> frames;
   final List<TrailPoint> _trail;
   int get trailSampleCount => _trail.length;
@@ -140,17 +228,21 @@ class EscapeSpritePainter extends CustomPainter {
     if (index >= clip.frames.length) return;
     final center =
         size.center(Offset.zero) + clip.frames[index] * frame.pixelsPerUnit;
-    final extent = clip.span * frame.pixelsPerUnit;
+    final region = clip.regions[index];
+    if (region.source.isEmpty) return;
+    final scale = clip.span * frame.pixelsPerUnit / clip.tile;
+    final area = region.relative;
     canvas.drawImageRect(
       clip.image,
-      Rect.fromLTWH(
-        (index % clip.columns) * clip.tile,
-        (index ~/ clip.columns) * clip.tile,
-        clip.tile,
-        clip.tile,
+      Rect.fromLTRB(
+        region.source.left * clip.sourceRatio.dx,
+        region.source.top * clip.sourceRatio.dy,
+        region.source.right * clip.sourceRatio.dx,
+        region.source.bottom * clip.sourceRatio.dy,
       ),
-      Rect.fromCenter(center: center, width: extent, height: extent),
-      Paint()..filterQuality = FilterQuality.low,
+      (center + area.topLeft * scale) &
+          Size(area.width * scale, area.height * scale),
+      Paint()..filterQuality = FilterQuality.medium,
     );
   }
 
@@ -276,7 +368,7 @@ class PencilTrailPainter extends CustomPainter {
       BlendMode.modulate,
       Paint()
         ..shader = graphite
-        ..filterQuality = FilterQuality.low,
+        ..filterQuality = FilterQuality.medium,
     );
     vertices.dispose();
   }

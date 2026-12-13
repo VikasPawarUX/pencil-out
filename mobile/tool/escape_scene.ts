@@ -9,9 +9,12 @@ import levels from '@original/levels/curatedLevels.json';
 
 const output = document.querySelector('pre')!;
 const fps = 60;
-const tile = 240;
+const tile = 864;
 const span = 4;
-const columns = 8;
+const maxFrames = 88;
+const atlasWidth = 3072;
+const atlasHeight = 4096;
+const gutter = 2;
 
 try {
   const canvas = document.querySelector('canvas')!;
@@ -20,6 +23,9 @@ try {
   root.rotation.y = 0.035;
   scene.scene.add(root);
   scene.renderer.setDrawingBufferSize(tile, tile, 1);
+  const capture = document.createElement('canvas');
+  capture.width = capture.height = tile;
+  const captureContext = capture.getContext('2d', { willReadFrequently: true })!;
   const camera = new CameraController().camera;
   const clips = {};
   const images = {};
@@ -42,13 +48,18 @@ try {
       const escape = new EscapeAnim(view, leaveOffset, () => { left = index / fps; }, () => { ended = true; });
       const frames = [];
       const trail = [];
+      const rects = [];
       const atlas = document.createElement('canvas');
-      atlas.width = tile * columns;
-      atlas.height = tile * 11;
+      atlas.width = atlasWidth;
+      atlas.height = atlasHeight;
       const ctx = atlas.getContext('2d')!;
       let lastOnPaper = 0;
+      let atlasX = gutter;
+      let atlasY = gutter;
+      let rowHeight = 0;
+      let usedWidth = 0;
 
-      for (index = 0; index < columns * 11; index++) {
+      for (index = 0; index < maxFrames; index++) {
         if (index > 0) {
           escape.update(1 / fps);
           view.updateIdle(1 / fps, index / fps);
@@ -65,7 +76,41 @@ try {
         camera.bottom = -y - span / 2;
         camera.updateProjectionMatrix();
         scene.render(camera);
-        ctx.drawImage(canvas, (index % columns) * tile, Math.floor(index / columns) * tile);
+        captureContext.clearRect(0, 0, tile, tile);
+        captureContext.drawImage(canvas, 0, 0);
+        const { data } = captureContext.getImageData(0, 0, tile, tile);
+        let minX = tile;
+        let minY = tile;
+        let maxX = -1;
+        let maxY = -1;
+        for (let py = 0; py < tile; py++) {
+          for (let px = 0; px < tile; px++) {
+            if (data[(py * tile + px) * 4 + 3] === 0) continue;
+            minX = Math.min(minX, px);
+            minY = Math.min(minY, py);
+            maxX = Math.max(maxX, px);
+            maxY = Math.max(maxY, py);
+          }
+        }
+        if (maxX < 0) {
+          rects.push([0, 0, 0, 0, 0, 0]);
+        } else {
+          const w = maxX - minX + 1;
+          const h = maxY - minY + 1;
+          if (atlasX + w + gutter > atlasWidth) {
+            atlasX = gutter;
+            atlasY += rowHeight + gutter;
+            rowHeight = 0;
+          }
+          if (atlasY + h + gutter > atlasHeight) {
+            throw new Error('Escape atlas overflow at level ' + level.level + ', pencil ' + pencil.id);
+          }
+          ctx.drawImage(capture, minX, minY, w, h, atlasX, atlasY, w, h);
+          rects.push([atlasX, atlasY, w, h, minX - tile / 2, minY - tile / 2]);
+          usedWidth = Math.max(usedWidth, atlasX + w);
+          atlasX += w + gutter;
+          rowHeight = Math.max(rowHeight, h);
+        }
 
         const tip = view.line.sample(view.offset + view.body.length - 0.03, sample);
         if (Math.abs(tip.x) <= level.width / 2 + BOARD.padding - 0.04 &&
@@ -79,38 +124,17 @@ try {
         }
       }
       const trimmed = document.createElement('canvas');
-      trimmed.width = atlas.width;
-      trimmed.height = Math.ceil(frames.length / columns) * tile;
+      trimmed.width = usedWidth + gutter;
+      trimmed.height = atlasY + rowHeight + gutter;
       trimmed.getContext('2d')!.drawImage(atlas, 0, 0);
       const name = 'escape-' + level.level + '-' + pencil.id;
-      clips[name] = { frames, left, trail, fade: lastOnPaper + .3, color: pencil.color };
+      clips[name] = { frames, rects, left, trail, fade: lastOnPaper + .3, color: pencil.color };
       images[name] = trimmed.toDataURL();
       root.remove(view.group);
       view.dispose();
     }
   }
-  // PencilTrailAnim's alpha map, converted from Three's green-channel
-  // alphaMap convention to the alpha channel used by Flutter's ImageShader.
-  const texture = document.createElement('canvas');
-  texture.width = 128;
-  texture.height = 32;
-  const graphics = texture.getContext('2d')!;
-  const pixels = graphics.createImageData(128, 32);
-  let seed = 7;
-  for (let v = 0; v < 32; v++) {
-    const edge = Math.sin(v / 31 * Math.PI);
-    const streak = .75 + .25 * Math.sin(v * 1.9);
-    for (let u = 0; u < 128; u++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      const index = (v * 128 + u) * 4;
-      pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = 255;
-      pixels.data[index + 3] = Math.round(Math.max(0, Math.min(1, edge * 1.4 - .15)) *
-        streak * (.7 + .3 * (seed / 4294967296)) * 255);
-    }
-  }
-  graphics.putImageData(pixels, 0, 0);
-  images.graphite = texture.toDataURL();
-  output.textContent = JSON.stringify({ fps, tile, columns, span, clips, images });
+  output.textContent = JSON.stringify({ fps, tile, span, clips, images });
 } catch (error) {
   output.textContent = 'ERROR: ' + String(error) + '\n' + (error as Error).stack;
 }

@@ -6,18 +6,25 @@ import 'level.dart';
 typedef CenterlineSample = ({Offset position, Offset tangent});
 
 /// Arc-length parameterization of the original rounded grid route.
+///
+/// [route] continues the line past the head: the cells the tip passes on
+/// its way out, so a bounced pencil follows its rubber turns. [head] stays
+/// the arc length of the pencil's own head cell; [end] is where the given
+/// points stop (past it the line runs straight on).
 class PencilCenterline {
   PencilCenterline(
     List<Cell> cells, {
     required int width,
     required int height,
     required double tail,
+    List<Cell> route = const [],
   }) {
-    final points = cells
+    final points = [...cells, ...route]
         .map(
           (cell) => Offset(cell.x - (width - 1) / 2, cell.y - (height - 1) / 2),
         )
         .toList(growable: false);
+    final headIndex = cells.length - 1;
     _initial = points[1] - points.first;
     _endDirection = points.last - points[points.length - 2];
     _start = points.first - _initial * tail;
@@ -35,9 +42,11 @@ class PencilCenterline {
     }
 
     const radius = .5;
+    double? headAt;
     for (var i = 1; i + 1 < points.length; i++) {
       final before = points[i] - points[i - 1];
       final after = points[i + 1] - points[i];
+      if (i == headIndex) headAt = distance + (points[i] - current).distance;
       if (before == after) continue;
       final corner = points[i];
       line(corner - before * radius);
@@ -55,20 +64,22 @@ class PencilCenterline {
       current = corner + after * radius;
     }
     line(_end);
-    head = distance;
+    end = distance;
+    head = headAt ?? distance;
   }
 
   late final Offset _start, _initial, _end, _endDirection;
   late final double head;
+  late final double end;
   final _segments = <_Segment>[];
 
   CenterlineSample sample(double distance) {
     if (distance <= 0) {
       return (position: _start + _initial * distance, tangent: _initial);
     }
-    if (distance >= head) {
+    if (distance >= end) {
       return (
-        position: _end + _endDirection * (distance - head),
+        position: _end + _endDirection * (distance - end),
         tangent: _endDirection,
       );
     }

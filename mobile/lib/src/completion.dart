@@ -57,6 +57,20 @@ class _CompletionState extends State<Completion> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 1410),
   )..forward();
 
+  late final AnimationController _starIdle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3000),
+  );
+  bool _reduceStarMotion = false;
+
+  void _updateStarIdle() {
+    if (_reveal.isCompleted && !_reduceStarMotion && widget.stars > 0) {
+      if (!_starIdle.isAnimating) _starIdle.repeat();
+    } else {
+      _starIdle.reset();
+    }
+  }
+
   late final AnimationController _close = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 200),
@@ -76,11 +90,20 @@ class _CompletionState extends State<Completion> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _starTicks;
+    _reveal.addStatusListener((_) => _updateStarIdle());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceStarMotion = MediaQuery.disableAnimationsOf(context);
+    _updateStarIdle();
   }
 
   Future<void> _leave(VoidCallback action, {bool click = true}) async {
     if (_close.isAnimating) return;
     if (click) widget.sounds.click();
+    _starIdle.stop();
     try {
       await _close.forward().orCancel;
       if (mounted) action();
@@ -96,6 +119,7 @@ class _CompletionState extends State<Completion> with TickerProviderStateMixin {
     }
     _close.dispose();
     _reveal.dispose();
+    _starIdle.dispose();
     super.dispose();
   }
 
@@ -104,6 +128,7 @@ class _CompletionState extends State<Completion> with TickerProviderStateMixin {
     final viewport = MediaQuery.sizeOf(context);
     final phone = viewport.width <= 600 && viewport.height >= 560;
     final short = viewport.height <= 460;
+    final headingGap = short ? 5.0 : 8.0;
     final text = widget.strings.text;
     final title = widget.finalLevelCount == null
         ? text('cheer${widget.cheer}')
@@ -138,234 +163,252 @@ class _CompletionState extends State<Completion> with TickerProviderStateMixin {
                   child: Transform.rotate(
                     angle: (8 - 9.5 * card + 3.5 * closing) * math.pi / 180,
                     child: Transform.scale(
-                      scale: .7 + .3 * card - .14 * closing,
+                      key: const ValueKey('completion-card-scale'),
+                      scale: .9 * (.7 + .3 * card - .14 * closing),
                       child: Opacity(
                         opacity: (card * (1 - closing)).clamp(0, 1),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: _paper,
-                            borderRadius: BorderRadius.circular(26),
-                            border: Border.all(
-                              color: const Color(0xffbba78f),
-                              width: 3,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x4d6b4239),
-                                offset: Offset(0, 12),
-                                spreadRadius: 5,
+                        child: _BoundNotebook(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: _paper,
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(
+                                color: const Color(0xffbba78f),
+                                width: 3,
                               ),
-                              BoxShadow(
-                                color: Color(0xffffffff),
-                                spreadRadius: 5,
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(23),
-                            child: CustomPaint(
-                              painter: const _PaperPrint(1, grid: true),
-                              child: SizedBox(
-                                width: math.min(
-                                  viewport.width * .86,
-                                  phone ? 330 : 280,
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x4d6b4239),
+                                  offset: Offset(0, 12),
+                                  spreadRadius: 5,
                                 ),
-                                child: Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    14,
-                                    short ? 13 : 21,
-                                    14,
-                                    short ? 10 : 18,
+                                BoxShadow(
+                                  color: Color(0xffffffff),
+                                  spreadRadius: 5,
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(23),
+                              child: CustomPaint(
+                                painter: const _PaperPrint(1, grid: true),
+                                child: SizedBox(
+                                  width: math.min(
+                                    viewport.width * .86,
+                                    phone ? 330 : 280,
                                   ),
-                                  child: SingleChildScrollView(
-                                    child: _SettingsResize(
-                                      open: false,
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Semantics(
-                                            label:
-                                                '$title ${text('levelComplete', {'n': widget.level})}',
-                                            excludeSemantics: true,
-                                            child: Transform.rotate(
-                                              angle: -1.5 * math.pi / 180,
-                                              child: Text(
-                                                title,
-                                                textAlign: TextAlign.center,
-                                                style: _style(
-                                                  short
-                                                      ? 22
-                                                      : phone
-                                                      ? 29
-                                                      : 28,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            height: short
-                                                ? 0
-                                                : phone
-                                                ? 12
-                                                : 6,
-                                          ),
-                                          Semantics(
-                                            container: true,
-                                            label: text('starsEarned', {
-                                              'n': widget.stars,
-                                            }),
-                                            child: CustomPaint(
-                                              foregroundPainter:
-                                                  widget.stars == 3
-                                                  ? _StarSparkle(t)
-                                                  : null,
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.end,
-                                                children: [
-                                                  for (var i = 0; i < 3; i++)
-                                                    _ResultStar(
-                                                      index: i,
-                                                      elapsed: t,
-                                                      earned: i < widget.stars,
-                                                      size: short
-                                                          ? (i == 1 ? 54 : 44)
-                                                          : phone
-                                                          ? (i == 1 ? 86 : 70)
-                                                          : (i == 1 ? 78 : 64),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          SizedBox(height: short ? 4 : 10),
-                                          if (widget.newBest)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: 6,
-                                              ),
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      14,
+                                      12 + headingGap,
+                                      14,
+                                      short ? 10 : 18,
+                                    ),
+                                    child: SingleChildScrollView(
+                                      child: _SettingsResize(
+                                        open: false,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Semantics(
+                                              label:
+                                                  '$title ${text('levelComplete', {'n': widget.level})}',
+                                              excludeSemantics: true,
                                               child: Transform.rotate(
-                                                angle: -2 * math.pi / 180,
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(
-                                                      0xffffe9a8,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          6,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: const Color(
-                                                        0xffffffff,
+                                                angle: -1.5 * math.pi / 180,
+                                                child: Text(
+                                                  title,
+                                                  textAlign: TextAlign.center,
+                                                  style:
+                                                      _style(
+                                                        short
+                                                            ? 22
+                                                            : phone
+                                                            ? 29
+                                                            : 28,
+                                                      ).copyWith(
+                                                        height: 1,
+                                                        leadingDistribution:
+                                                            TextLeadingDistribution
+                                                                .even,
                                                       ),
-                                                      width: 2,
-                                                    ),
-                                                  ),
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 3,
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(
+                                              // The center star's outline starts below its paint box.
+                                              height:
+                                                  headingGap - (short ? 3 : 4),
+                                            ),
+                                            Semantics(
+                                              container: true,
+                                              label: text('starsEarned', {
+                                                'n': widget.stars,
+                                              }),
+                                              child: CustomPaint(
+                                                foregroundPainter:
+                                                    widget.stars == 3
+                                                    ? _StarSparkle(t)
+                                                    : null,
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.end,
+                                                  children: [
+                                                    for (var i = 0; i < 3; i++)
+                                                      _ResultStar(
+                                                        index: i,
+                                                        elapsed: t,
+                                                        idle: _reduceStarMotion
+                                                            ? null
+                                                            : _starIdle,
+                                                        earned:
+                                                            i < widget.stars,
+                                                        size: short
+                                                            ? (i == 1 ? 54 : 44)
+                                                            : phone
+                                                            ? (i == 1 ? 86 : 70)
+                                                            : (i == 1
+                                                                  ? 78
+                                                                  : 64),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(height: short ? 4 : 10),
+                                            if (widget.newBest)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 6,
+                                                ),
+                                                child: Transform.rotate(
+                                                  angle: -2 * math.pi / 180,
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(
+                                                        0xffffe9a8,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6,
+                                                          ),
+                                                      border: Border.all(
+                                                        color: const Color(
+                                                          0xffffffff,
                                                         ),
-                                                    child: Text(
-                                                      text('newBest'),
-                                                      style: _style(14),
+                                                        width: 2,
+                                                      ),
+                                                    ),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 3,
+                                                          ),
+                                                      child: Text(
+                                                        text('newBest'),
+                                                        style: _style(14),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              _Stat(
-                                                _Glyph.time,
-                                                '$minutes:$seconds',
-                                                text('timeTaken'),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              _Stat(
-                                                _Glyph.heart,
-                                                '${widget.stars}/3',
-                                                text('heartsLeft'),
-                                              ),
-                                            ],
-                                          ),
-                                          SizedBox(
-                                            height: short
-                                                ? 6
-                                                : phone
-                                                ? 16
-                                                : 12,
-                                          ),
-                                          FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Row(
+                                            Row(
                                               mainAxisAlignment:
                                                   MainAxisAlignment.center,
                                               children: [
-                                                _ResultButton(
-                                                  key: const ValueKey(
-                                                    'completion-replay',
-                                                  ),
-                                                  glyph: _Glyph.replay,
-                                                  label: text('replay'),
-                                                  size: short
-                                                      ? 44
-                                                      : phone
-                                                      ? 60
-                                                      : 54,
-                                                  onTap: () =>
-                                                      _leave(widget.onReplay),
+                                                _Stat(
+                                                  _Glyph.time,
+                                                  '$minutes:$seconds',
+                                                  text('timeTaken'),
                                                 ),
-                                                if (widget.onNext != null) ...[
-                                                  const SizedBox(width: 18),
-                                                  _ResultButton(
-                                                    key: const ValueKey(
-                                                      'completion-next',
-                                                    ),
-                                                    glyph: _Glyph.next,
-                                                    label: text('next'),
-                                                    size: short
-                                                        ? 64
-                                                        : phone
-                                                        ? 96
-                                                        : 92,
-                                                    onTap: () =>
-                                                        _leave(widget.onNext!),
-                                                    pulse: true,
-                                                  ),
-                                                ],
-                                                const SizedBox(width: 18),
-                                                _ResultButton(
-                                                  key: const ValueKey(
-                                                    'completion-levels',
-                                                  ),
-                                                  glyph: _Glyph.levels,
-                                                  label: text('levels'),
-                                                  size: short
-                                                      ? 44
-                                                      : phone
-                                                      ? 60
-                                                      : 54,
-                                                  onTap: () {
-                                                    if (_levels ||
-                                                        _close.isAnimating) {
-                                                      return;
-                                                    }
-                                                    widget.sounds.uiPanel(true);
-                                                    setState(
-                                                      () => _levels = true,
-                                                    );
-                                                  },
+                                                const SizedBox(width: 10),
+                                                _Stat(
+                                                  _Glyph.heart,
+                                                  '${widget.stars}/3',
+                                                  text('heartsLeft'),
                                                 ),
                                               ],
                                             ),
-                                          ),
-                                        ],
+                                            SizedBox(
+                                              height: short
+                                                  ? 6
+                                                  : phone
+                                                  ? 16
+                                                  : 12,
+                                            ),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  _ResultButton(
+                                                    key: const ValueKey(
+                                                      'completion-replay',
+                                                    ),
+                                                    glyph: _Glyph.replay,
+                                                    label: text('replay'),
+                                                    size: short
+                                                        ? 44
+                                                        : phone
+                                                        ? 60
+                                                        : 54,
+                                                    onTap: () =>
+                                                        _leave(widget.onReplay),
+                                                  ),
+                                                  if (widget.onNext !=
+                                                      null) ...[
+                                                    const SizedBox(width: 18),
+                                                    _ResultButton(
+                                                      key: const ValueKey(
+                                                        'completion-next',
+                                                      ),
+                                                      glyph: _Glyph.next,
+                                                      label: text('next'),
+                                                      size: short
+                                                          ? 64
+                                                          : phone
+                                                          ? 96
+                                                          : 92,
+                                                      onTap: () => _leave(
+                                                        widget.onNext!,
+                                                      ),
+                                                      pulse: true,
+                                                    ),
+                                                  ],
+                                                  const SizedBox(width: 18),
+                                                  _ResultButton(
+                                                    key: const ValueKey(
+                                                      'completion-levels',
+                                                    ),
+                                                    glyph: _Glyph.levels,
+                                                    label: text('levels'),
+                                                    size: short
+                                                        ? 44
+                                                        : phone
+                                                        ? 60
+                                                        : 54,
+                                                    onTap: () {
+                                                      if (_levels ||
+                                                          _close.isAnimating) {
+                                                        return;
+                                                      }
+                                                      widget.sounds.uiPanel(
+                                                        true,
+                                                      );
+                                                      setState(
+                                                        () => _levels = true,
+                                                      );
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -449,11 +492,13 @@ class _ResultStar extends StatelessWidget {
   const _ResultStar({
     required this.index,
     required this.elapsed,
+    required this.idle,
     required this.earned,
     required this.size,
   });
   final int index;
   final double elapsed;
+  final AnimationController? idle;
   final bool earned;
   final double size;
 
@@ -470,6 +515,35 @@ class _ResultStar extends StatelessWidget {
     final settle = ((place - .55) / .45).clamp(0.0, 1.0);
     final scale = earned ? 1.7 - .8 * pressing + .1 * settle : 1.0;
     final angle = earned ? -22 + 26 * pressing - 4 * settle : 0.0;
+    final sticker = CustomPaint(
+      size: Size.square(size),
+      painter: _ResultGlyph(earned ? _Glyph.star : _Glyph.emptyStar),
+    );
+    final motion = idle;
+    final face = earned && motion != null
+        ? AnimatedBuilder(
+            animation: motion,
+            child: sticker,
+            builder: (context, child) {
+              final elapsed = motion.lastElapsedDuration;
+              final seconds = elapsed == null
+                  ? (motion.value == 0 ? 0.0 : .6)
+                  : elapsed.inMicroseconds / 1e6;
+              final ramp = Curves.easeOut.transform(
+                (seconds / .6).clamp(0.0, 1.0),
+              );
+              final phase = 2 * math.pi * motion.value - index * .8;
+              return Transform(
+                key: ValueKey('result-star-idle-$index'),
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translateByDouble(0, 1.6 * ramp * math.sin(phase), 0, 1)
+                  ..rotateZ(.033 * ramp * math.sin(phase + .65)),
+                child: child,
+              );
+            },
+          )
+        : sticker;
     return Padding(
       padding: EdgeInsets.only(
         bottom: index == 1
@@ -486,13 +560,7 @@ class _ResultStar extends StatelessWidget {
           opacity: earned ? pressing : 1,
           child: Transform.rotate(
             angle: angle * math.pi / 180,
-            child: Transform.scale(
-              scale: scale,
-              child: CustomPaint(
-                size: Size.square(size),
-                painter: _ResultGlyph(earned ? _Glyph.star : _Glyph.emptyStar),
-              ),
-            ),
+            child: Transform.scale(scale: scale, child: face),
           ),
         ),
       ),
@@ -566,7 +634,7 @@ class _ResultGlyph extends CustomPainter {
               ..strokeWidth = 1.6,
           );
           canvas.drawOval(
-            const Rect.fromLTWH(7.7, 8.6, 3.4, 2),
+            const Rect.fromLTWH(8.8, 10.0, 3.4, 2),
             Paint()..color = const Color(0xbfffffff),
           );
         }
@@ -964,6 +1032,20 @@ class _ResultButtonState extends State<_ResultButton>
   bool _pressed = false;
   AnimationController? _pulse;
   Timer? _pulseDelay;
+  Timer? _release;
+
+  // A quick tap lands its down and up together: hold the pressed look a
+  // moment so every tap visibly pushes the button in.
+  void _press(bool down) {
+    _release?.cancel();
+    if (down) {
+      setState(() => _pressed = true);
+    } else {
+      _release = Timer(const Duration(milliseconds: 110), () {
+        if (mounted) setState(() => _pressed = false);
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -982,6 +1064,7 @@ class _ResultButtonState extends State<_ResultButton>
   @override
   void dispose() {
     _pulseDelay?.cancel();
+    _release?.cancel();
     _pulse?.dispose();
     super.dispose();
   }
@@ -1003,9 +1086,9 @@ class _ResultButtonState extends State<_ResultButton>
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
+          onTapDown: (_) => _press(true),
+          onTapUp: (_) => _press(false),
+          onTapCancel: () => _press(false),
           onTap: widget.onTap,
           child: TweenAnimationBuilder<double>(
             tween: Tween(
@@ -1463,7 +1546,6 @@ class PaperCard extends StatefulWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(34, 42, 34, 32),
-    this.spiral = true,
     this.width,
     this.overlay,
     this.leaving = false,
@@ -1472,7 +1554,6 @@ class PaperCard extends StatefulWidget {
 
   final Widget child;
   final EdgeInsets padding;
-  final bool spiral;
   final double? width;
   final Widget? overlay;
   final bool leaving;
@@ -1538,48 +1619,65 @@ class _PaperCardState extends State<PaperCard>
     },
     child: IgnorePointer(
       ignoring: widget.leaving,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: widget.width,
-            constraints: BoxConstraints(
-              minWidth: 260,
-              maxWidth: MediaQuery.sizeOf(context).width * .88,
-            ),
-            decoration: BoxDecoration(
-              color: _paper,
-              border: Border.all(color: const Color(0xffbba78f), width: 3),
-              borderRadius: BorderRadius.circular(26),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x4d6b4239),
-                  offset: Offset(0, 12),
-                  spreadRadius: 5,
-                ),
-                BoxShadow(color: Color(0xffffffff), spreadRadius: 5),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(23),
-              child: CustomPaint(
-                painter: const _PaperPrint(1, grid: true),
-                child: Padding(padding: widget.padding, child: widget.child),
+      child: _BoundNotebook(
+        child: Container(
+          width: widget.width,
+          constraints: BoxConstraints(
+            minWidth: 260,
+            maxWidth: MediaQuery.sizeOf(context).width * .88,
+          ),
+          decoration: BoxDecoration(
+            color: _paper,
+            border: Border.all(color: const Color(0xffbba78f), width: 3),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x4d6b4239),
+                offset: Offset(0, 12),
+                spreadRadius: 5,
               ),
+              BoxShadow(color: Color(0xffffffff), spreadRadius: 5),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(23),
+            child: CustomPaint(
+              painter: const _PaperPrint(1, grid: true),
+              child: Padding(padding: widget.padding, child: widget.child),
             ),
           ),
-          if (widget.spiral)
-            const Positioned(
-              top: -16,
-              left: 18,
-              right: 18,
-              height: 34,
-              child: IgnorePointer(child: CustomPaint(painter: _Spiral())),
-            ),
-          ?widget.overlay,
-        ],
+        ),
+        overlay: widget.overlay,
       ),
     ),
+  );
+}
+
+class _BoundNotebook extends StatelessWidget {
+  const _BoundNotebook({required this.child, this.overlay});
+
+  final Widget child;
+  final Widget? overlay;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      child,
+      const Positioned(
+        top: -16,
+        left: 18,
+        right: 18,
+        height: 34,
+        child: IgnorePointer(
+          child: CustomPaint(
+            key: ValueKey('notebook-binding'),
+            painter: _Spiral(),
+          ),
+        ),
+      ),
+      ?overlay,
+    ],
   );
 }
 
@@ -1589,9 +1687,9 @@ class _Spiral extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    // background-position: center top, repeat-x (30 × 34 tiles).
-    final first =
-        size.width / 2 - 15 - ((size.width / 2 - 15) / 30).ceil() * 30;
+    const spacing = 30;
+    final count = math.max(1, size.width ~/ spacing);
+    final first = (size.width - (count - 1) * spacing) / 2;
     final hole = Paint()..color = const Color(0xff6b5a52);
     final ring = Paint()..color = const Color(0xffeef1f5);
     final rim = Paint()
@@ -1599,17 +1697,18 @@ class _Spiral extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final shine = Paint()..color = const Color(0xffffffff);
-    for (var x = first; x < size.width; x += 30) {
-      canvas.drawCircle(Offset(x + 15, 25), 4.5, hole);
+    for (var i = 0; i < count; i++) {
+      final x = first + i * spacing;
+      canvas.drawCircle(Offset(x, 25), 4.5, hole);
       final body = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x + 10.5, 2, 9, 25),
+        Rect.fromLTWH(x - 4.5, 2, 9, 25),
         const Radius.circular(4.5),
       );
       canvas.drawRRect(body, ring);
       canvas.drawRRect(body, rim);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + 12.6, 5, 2.6, 11),
+          Rect.fromLTWH(x - 2.4, 5, 2.6, 11),
           const Radius.circular(1.3),
         ),
         shine,
@@ -1673,7 +1772,6 @@ class _LanguagePickerState extends State<_LanguagePicker> {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: _modalHeight(context)),
               child: PaperCard(
-                spiral: false,
                 leaving: _leaving,
                 onLeft: widget.onClose,
                 width: math.min(viewport.width * .92, 470),
@@ -1962,7 +2060,6 @@ class _PauseOverlayState extends State<PauseOverlay> {
           minimum: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
           child: Center(
             child: PaperCard(
-              spiral: false,
               leaving: _leaving,
               onLeft: widget.onResume,
               padding: EdgeInsets.zero,
@@ -2221,9 +2318,13 @@ class AdOverlay extends StatelessWidget {
     children: [
       const ModalBarrier(color: Color(0xe06b4239)),
       Center(
-        child: Text(
-          strings.text('adPlaying'),
-          style: _style(22).copyWith(color: const Color(0xffffffff)),
+        child: PaperCard(
+          padding: const EdgeInsets.fromLTRB(25, 29, 25, 23),
+          child: Text(
+            strings.text('adPlaying'),
+            textAlign: TextAlign.center,
+            style: _style(22),
+          ),
         ),
       ),
     ],

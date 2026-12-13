@@ -6,8 +6,8 @@ Rubber mechanic. Nothing here ships in the app (it is outside `assets/`).
 
 | What | Where |
 | --- | --- |
-| 3D design: geometry, bevel, pink/blue split, hatching, outline, shadow | `../web/src/render/specialViews.ts` (`RubberView`, `RubberBumpAnim`), untouched |
-| Bake the rubber instead of the wood | `node tool/bake_campaign.mjs ../web --obstacle=rubber --out=<folder>` (layers `rubber-<id>`) |
+| 3D design: geometry, bevel, pink/blue split, hatching, outline, shadow | `../Pencil Out/src/render/specialViews.ts` (`RubberView`, `RubberBumpAnim`), untouched |
+| Bake the rubber instead of the wood | `node tool/bake_campaign.mjs "../Pencil Out" --obstacle=rubber --out=<folder>` (layers `rubber-<id>`) |
 | Rubber squish reaction (Flutter) | `RubberFx` in `lib/src/pencil_fx.dart` |
 | Drawing a baked obstacle (Flutter) | `_ObstaclePainter` in `lib/src/prototype.dart` draws any layer name with any `ObstacleFx` |
 | The 79 rubber sprites as they were baked | `sprites/level-NNN-rubber-ID.png`, offsets in `sprites.json` (atlas `[left, top]` from the board centre, in pixels of a `size`-pixel board render covering `span` cells) |

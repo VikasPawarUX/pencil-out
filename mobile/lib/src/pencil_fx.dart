@@ -327,7 +327,7 @@ void drawSprite(
       sprite.image,
       sprite.source,
       sprite.dst,
-      Paint()..filterQuality = FilterQuality.low,
+      Paint()..filterQuality = FilterQuality.medium,
     );
   } else {
     final dst = sprite.dst;
@@ -372,13 +372,13 @@ void drawSprite(
       vertices,
       BlendMode.srcOver,
       Paint()
-        ..filterQuality = FilterQuality.low
+        ..filterQuality = FilterQuality.medium
         ..shader = ImageShader(
           sprite.image,
           TileMode.decal,
           TileMode.decal,
           Matrix4.identity().storage,
-          filterQuality: FilterQuality.low,
+          filterQuality: FilterQuality.medium,
         ),
     );
     vertices.dispose();

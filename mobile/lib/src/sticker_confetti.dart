@@ -31,7 +31,7 @@ class _StickerConfettiState extends State<StickerConfetti>
     _size = MediaQuery.sizeOf(context);
     _drizzle = !MediaQuery.disableAnimationsOf(context);
     if (!_ticker.isActive && !_field.started && !_size.isEmpty) {
-      _field.burst(_size, widget.stars / 3);
+      _field.burst(_size, widget.stars / 3, drizzle: _drizzle);
       _ticker.start();
     }
   }
@@ -127,10 +127,11 @@ class _Piece {
 }
 
 class _StickerField extends ChangeNotifier {
+  static const _drizzlePer1000Pixels = 1.75;
   final _random = math.Random();
   final pieces = <_Piece>[];
   bool started = false;
-  double _drizzleIn = 1.6;
+  double _drizzleIn = .25;
 
   _Piece _piece(double x, double y, double vx, double vy, double delay) =>
       _Piece(
@@ -144,7 +145,7 @@ class _StickerField extends ChangeNotifier {
         _random,
       );
 
-  void burst(Size size, double intensity) {
+  void burst(Size size, double intensity, {required bool drizzle}) {
     started = true;
     final area = (size.width * size.height / (900 * 700)).clamp(.6, 1.25);
     final count = ((18 + 12 * intensity) * area).round();
@@ -159,35 +160,49 @@ class _StickerField extends ChangeNotifier {
           )
           ..fall =
               (55 + _random.nextDouble() * 55) * math.max(.8, size.height / 800)
-          ..life = 2.1 + _random.nextDouble() * .9,
+          ..life = 4.2 + _random.nextDouble() * .9,
       );
     }
     pieces.shuffle(_random);
+    if (drizzle) {
+      // Let a few stickers already in the air bridge the opening burst
+      // and the time the top stream takes to reach the middle.
+      for (var i = 0; i < 4; i++) {
+        _addDrizzle(
+          size,
+          y: size.height * (.18 + i * .12),
+          delay: 1.05 + i * .22,
+        );
+      }
+    }
+  }
+
+  void _addDrizzle(Size size, {double y = -24, double delay = 0}) {
+    pieces.add(
+      _piece(
+          size.width * (.02 + .96 * _random.nextDouble()),
+          y,
+          (_random.nextDouble() - .5) * 20,
+          30,
+          delay,
+        )
+        ..fall =
+            (45 + _random.nextDouble() * 40) * math.max(.8, size.height / 800)
+        ..size = .8 + _random.nextDouble() * .45
+        ..life = 60
+        ..drizzle = true,
+    );
   }
 
   bool advance(double dt, Size size, bool drizzle) {
     if (drizzle) {
       _drizzleIn -= dt;
       while (_drizzleIn <= 0) {
-        pieces.add(
-          _piece(
-              size.width * (.02 + .96 * _random.nextDouble()),
-              -24,
-              (_random.nextDouble() - .5) * 20,
-              30,
-              0,
-            )
-            ..fall =
-                (45 + _random.nextDouble() * 40) *
-                math.max(.8, size.height / 800)
-            ..size = .8 + _random.nextDouble() * .45
-            ..life = 60
-            ..drizzle = true,
-        );
+        _addDrizzle(size);
         _drizzleIn +=
             (.5 + _random.nextDouble()) *
             (1000 / math.max(320, size.width)) /
-            1.4;
+            _drizzlePer1000Pixels;
       }
     }
     pieces.removeWhere((piece) => !piece.advance(dt, size));
@@ -196,6 +211,7 @@ class _StickerField extends ChangeNotifier {
   }
 
   void stopDrizzle() {
+    pieces.removeWhere((piece) => piece.drizzle && piece.delay > 0);
     for (final piece in pieces.where((piece) => piece.drizzle)) {
       piece.life = math.min(piece.life, piece.age + .35);
     }

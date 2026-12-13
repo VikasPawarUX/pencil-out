@@ -42,6 +42,11 @@ class Pencil {
   final int? partner;
   final int? ghostFrom;
   final int? ghostMark;
+
+  // A connected path with fewer than three cells cannot turn.
+  bool get isShortDouble => doubleHeaded && cells.length < 3;
+
+  bool get canBounce => partner == null;
 }
 
 /// A wooden block: a permanent, immovable obstacle. Pencils can't pass
@@ -71,8 +76,10 @@ class WoodBlock {
 
 typedef Portal = ({Cell entrance, Cell exit});
 
+typedef Mirror = ({int id, Cell cell, bool slash});
+
 class Level {
-  Level.fromJson(Map<String, dynamic> json)
+  Level.fromJson(Map<String, dynamic> json, {this.authored = false})
     : number = json['level'] as int,
       width = json['width'] as int,
       height = json['height'] as int,
@@ -90,6 +97,20 @@ class Level {
             .cast<Map<String, dynamic>>()
             .map(WoodBlock.fromJson),
       ),
+      mirrors = List.unmodifiable([
+        for (final item
+            in (json['bounces'] as List? ?? const [])
+                .cast<Map<String, dynamic>>())
+          (
+            id: item['id'] as int,
+            cell: _cell(item),
+            slash: switch (item['orientation']) {
+              '/' => true,
+              '\\' => false,
+              _ => throw FormatException('Bad rubber orientation'),
+            },
+          ),
+      ]),
       portals = List.unmodifiable(
         (json['holes'] as List).cast<Map<String, dynamic>>().map(
           (portal) => (
@@ -103,12 +124,15 @@ class Level {
         final hand => hand,
       };
 
+  final bool authored;
+  bool get usePrototype => !authored && number <= 2;
   final int number;
   final int width;
   final int height;
   final List<String> mask;
   final List<Pencil> pencils;
   final List<WoodBlock> woodBlocks;
+  final List<Mirror> mirrors;
   final List<Portal> portals;
   final String? tutorial;
 

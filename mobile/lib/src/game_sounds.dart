@@ -27,6 +27,7 @@ class GameSounds {
   /// The player's haptics setting, separate from sound.
   bool haptics;
   bool _loaded = false;
+  bool _unlocked = false;
   bool _foreground = true;
 
   bool get _supported =>
@@ -34,11 +35,17 @@ class GameSounds {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  /// Effects never play before the first gesture, as with Web Audio unlock.
-  void unlock() {
+  /// Android loads SoundPool samples asynchronously. Queue them before
+  /// the first button press while keeping launch effects silent.
+  void prepare() {
     if (_loaded || !_supported) return;
     _loaded = true;
     unawaited(_send('sfxLoad', names));
+  }
+
+  void unlock() {
+    prepare();
+    _unlocked = true;
   }
 
   void setForeground(bool foreground) {
@@ -58,7 +65,7 @@ class GameSounds {
   }
 
   void _play(String name, {double delay = 0}) {
-    if (!enabled || !_loaded || !_foreground) return;
+    if (!enabled || !_loaded || !_unlocked || !_foreground) return;
     if (delay > 0) {
       Timer(Duration(milliseconds: (delay * 1000).round()), () => _play(name));
       return;
@@ -127,6 +134,13 @@ class GameSounds {
   }
 
   void wobble() => _play('wobble');
+
+  /// A pencil turning on a bouncy rubber.
+  void bounce() {
+    _play('wobble');
+    feel(Haptic.soft);
+  }
+
   void heartLost() => _play('heart-lost');
 
   // Buttons and selections: the lightest tick, with every UI sound.

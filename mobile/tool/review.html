@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pencil Out! · Puzzle workshop</title>
+<style>
+@font-face{font-family:Pally;src:url(data:font/otf;base64,FONTDATA)}
+*{box-sizing:border-box}body{margin:0;background:#fde1b7 url(data:image/png;base64,DESKDATA) center/cover fixed;color:#643d32;font:16px Pally,system-ui}main{width:min(100%,760px);margin:auto;text-align:center;padding:15px}header,nav{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}h1{font-size:22px;margin:0}select,button,summary{font:inherit;color:inherit;cursor:pointer}select,button{border:2px solid #70473a;border-radius:14px;padding:8px 14px;background:#fffbee;box-shadow:0 2px #74463b44}button:active{transform:translateY(2px)}#step{background:#aff093}#hint{background:#ffdb66}#status{min-height:42px;margin:12px auto 0}#game{position:relative;width:min(100%,66vh);margin:0 auto}canvas{display:block;width:100%;touch-action:manipulation}#overlay{position:absolute;inset:0;pointer-events:none}details{margin:18px auto;background:#fffdf6;border:3px solid white;border-radius:18px;text-align:left;padding:14px;max-width:580px}summary{text-align:center}#info{line-height:1.55;font:15px/1.6 system-ui}#info p{margin:10px 0}#info button{font:15px Pally;padding:5px 10px;margin:4px}#hearts{color:#bf314d;letter-spacing:2px}#advice{margin:10px auto;font-size:14px}pre{display:none}
+</style>
+<main><header><h1>Pencil Out!</h1><select aria-label="Review puzzle" id="choice"></select><span id="hearts"></span></header>
+<div id="status"></div><div id="game"><canvas id="board"></canvas><canvas id="overlay"></canvas></div>
+<nav><button id="reset">Restart</button><button id="hint">Hint</button><button id="step">Play one move</button></nav>
+<div id="advice">Tap a pencil to slide it out. For two tips, tap the end you want.</div>
+<details id="audit"><summary>Inspect paths and dependencies</summary><div id="info"></div></details></main>
+<pre></pre><script>const trials=DATASET; const translations=TRANSLATIONS;</script><script>BUNDLE</script></html>

@@ -1,6 +1,8 @@
 part of 'completion.dart';
 
 /// Where a level stands for the player.
+const double _closeSize = 46;
+
 enum _LevelState {
   /// Won at least once: its best stars show.
   completed,
@@ -63,6 +65,10 @@ class _LevelSelectState extends State<LevelSelect>
     duration: const Duration(milliseconds: 900),
   );
   final _focus = GlobalKey();
+
+  /// Pins the close button, a layer of its own above the window, to the
+  /// paper's top-right corner.
+  final _closeCorner = LayerLink();
   bool _leaving = false;
   int? _chosen;
 
@@ -100,7 +106,9 @@ class _LevelSelectState extends State<LevelSelect>
 
   void _close() {
     if (_leaving) return;
-    widget.sounds.uiPanel(false);
+    widget.sounds
+      ..feel(Haptic.light)
+      ..uiPanel(false);
     setState(() => _leaving = true);
   }
 
@@ -114,8 +122,8 @@ class _LevelSelectState extends State<LevelSelect>
   }
 
   _LevelState _state(int level) {
-    if (widget.stars.containsKey(level)) return _LevelState.completed;
     if (level > widget.unlocked) return _LevelState.locked;
+    if ((widget.stars[level] ?? 0) > 0) return _LevelState.completed;
     return level == _focusLevel ? _LevelState.next : _LevelState.open;
   }
 
@@ -138,7 +146,6 @@ class _LevelSelectState extends State<LevelSelect>
               constraints: BoxConstraints(maxHeight: _modalHeight(context)),
               child: PaperCard(
                 key: const ValueKey('level-select'),
-                spiral: false,
                 leaving: _leaving,
                 onLeft: () {
                   final chosen = _chosen;
@@ -150,17 +157,16 @@ class _LevelSelectState extends State<LevelSelect>
                 },
                 width: math.min(viewport.width * .92, 640),
                 padding: short
-                    ? const EdgeInsets.fromLTRB(12, 12, 12, 4)
+                    ? const EdgeInsets.fromLTRB(12, 16, 12, 4)
                     : const EdgeInsets.fromLTRB(14, 20, 14, 6),
+                // Only marks where the close button goes: hanging past the
+                // paper's edge, it would get no taps inside the card.
                 overlay: Positioned(
                   top: -16,
                   right: -16,
-                  child: _ResultButton(
-                    key: const ValueKey('level-select-close'),
-                    glyph: _Glyph.close,
-                    label: text('closeLevels'),
-                    onTap: _close,
-                    size: 46,
+                  child: CompositedTransformTarget(
+                    link: _closeCorner,
+                    child: const SizedBox.square(dimension: _closeSize),
                   ),
                 ),
                 child: Column(
@@ -260,6 +266,33 @@ class _LevelSelectState extends State<LevelSelect>
                       ),
                     ),
                   ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // The close button follows the paper through its pop-in, on top of
+        // everything, so its whole circle takes the tap.
+        Positioned(
+          left: 0,
+          top: 0,
+          child: CompositedTransformFollower(
+            link: _closeCorner,
+            showWhenUnlinked: false,
+            child: IgnorePointer(
+              ignoring: _leaving,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: _leaving ? 0 : 1),
+                duration: Duration(milliseconds: _leaving ? 260 : 200),
+                curve: Curves.easeOut,
+                builder: (context, shown, child) =>
+                    Opacity(opacity: shown, child: child),
+                child: _ResultButton(
+                  key: const ValueKey('level-select-close'),
+                  glyph: _Glyph.close,
+                  label: text('closeLevels'),
+                  onTap: _close,
+                  size: _closeSize,
                 ),
               ),
             ),

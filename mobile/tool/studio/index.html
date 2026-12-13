@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Pencil Out! · Level Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6f8;
+      color: #29344a;
+      font:
+        13px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      --edge: #dfe3eb;
+      --blue: #5046c9;
+    }
+    header,
+    nav,
+    .row,
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 0 18px;
+      height: 60px;
+      background: #202940;
+      color: white;
+      gap: 12px;
+      flex-wrap: nowrap;
+    }
+    b {
+      font-weight: 650;
+    }
+    header b {
+      font-size: 16px;
+      white-space: nowrap;
+    }
+    header i {
+      color: #ffc867;
+      font-style: normal;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+      border: 1px solid var(--edge);
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: white;
+      min-width: 0;
+    }
+    button,
+    summary,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    button.active {
+      border-color: #746add;
+      background: #eeedff;
+      color: #4335b6;
+    }
+    button:disabled {
+      opacity: 0.46;
+      cursor: default;
+    }
+    .primary,
+    .primary:hover {
+      background: var(--blue);
+      border-color: transparent;
+      color: white;
+    }
+    header button,
+    header input {
+      background: #343e55;
+      border-color: #47516a;
+    }
+    .space {
+      flex: 1;
+    }
+    main {
+      height: calc(100vh - 60px);
+      display: grid;
+      grid-template-columns: clamp(280px, 25vw, 340px) minmax(0, 1fr);
+    }
+    aside {
+      background: white;
+      overflow: auto;
+      border-right: 1px solid var(--edge);
+    }
+    section,
+    details {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--edge);
+    }
+    summary,
+    h3 {
+      font-size: 13px;
+      font-weight: 650;
+    }
+    h3,
+    p {
+      margin: 0 0 8px;
+    }
+    small,
+    .muted {
+      font-size: 12px;
+      color: #69748a;
+    }
+    summary {
+      margin: -4px 0;
+    }
+    details[open] > summary {
+      margin-bottom: 9px;
+    }
+    label,
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 5px 0;
+    }
+    label > span,
+    .line > span {
+      flex: 1;
+    }
+    input[type='number'] {
+      width: 55px;
+      padding: 5px;
+    }
+    input[type='checkbox'] {
+      accent-color: var(--blue);
+    }
+    textarea {
+      width: 100%;
+      resize: vertical;
+    }
+    article {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+    nav {
+      padding: 9px 12px;
+      background: white;
+      border-bottom: 1px solid var(--edge);
+    }
+    #stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(#cdd2df 1px, transparent 1px) 0 0/18px 18px,
+        #eff1f6;
+      touch-action: none;
+    }
+    #plane {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 9px 12px #21325820);
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #overlay {
+      cursor: crosshair;
+    }
+    #message {
+      background: #202940eb;
+      color: white;
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 10px;
+      padding: 7px 14px;
+      width: max-content;
+      max-width: 95%;
+      pointer-events: none;
+    }
+    #hearts {
+      color: #df4569;
+      font-size: 18px;
+    }
+    .bar {
+      padding: 8px 14px;
+      background: white;
+    }
+    #tray {
+      display: flex;
+      overflow: auto;
+      gap: 8px;
+      padding: 0 12px 10px;
+      background: white;
+    }
+    .card {
+      min-width: 146px;
+      text-align: left;
+      font-size: 12px;
+    }
+    .card svg {
+      height: 66px;
+      width: 100%;
+    }
+    #status {
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      overflow-wrap: anywhere;
+    }
+    .green {
+      background: #def6ed;
+      color: #13664e;
+    }
+    .red {
+      background: #ffe5e7;
+      color: #a62941;
+    }
+    .amber {
+      background: #fff0d2;
+      color: #88560c;
+    }
+    dialog {
+      width: min(1100px, 94vw);
+      border: 0;
+      border-radius: 13px;
+      color: inherit;
+      max-height: 90vh;
+    }
+    dialog::backdrop {
+      background: #1a233d88;
+    }
+    .record {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 10px;
+      border-bottom: 1px solid var(--edge);
+    }
+    .record svg {
+      width: 85px;
+      height: 75px;
+    }
+    .record > div {
+      flex: 1;
+      overflow-wrap: anywhere;
+    }
+    .record[draggable='true'] {
+      cursor: grab;
+    }
+    .coverage {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .coverage div {
+      padding: 5px;
+    }
+
+    #left {
+      display: flex;
+      flex-direction: column;
+    }
+    #left section,
+    #left details {
+      padding: 16px 20px;
+    }
+    #left h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      letter-spacing: -0.4px;
+    }
+    #left .quantity {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 43px;
+    }
+    .quantity svg {
+      width: 23px;
+      height: 23px;
+    }
+    .quantity label {
+      flex: 1;
+      font-weight: 500;
+    }
+    .stepper {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--edge);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .stepper button {
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      width: 29px;
+      height: 30px;
+      font-size: 17px;
+      color: var(--blue);
+      background: #f6f6fc;
+    }
+    .stepper button:hover {
+      background: #e7e5fc;
+    }
+    .stepper input[type='number'] {
+      width: 37px;
+      text-align: center;
+      border: 0;
+      padding: 3px;
+      font-weight: 650;
+      appearance: textfield;
+    }
+    .stepper input::-webkit-inner-spin-button,
+    .stepper input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+    }
+    #left select {
+      max-width: 62%;
+    }
+    #left label {
+      margin: 8px 0;
+    }
+    #generate {
+      font-weight: 650;
+      padding: 11px;
+      margin-top: 8px;
+    }
+    #notice {
+      color: #924916;
+      overflow-wrap: anywhere;
+      margin: 8px 0 0;
+    }
+    #notice:empty,
+    #selection:empty,
+    #message:empty,
+    #tray:empty {
+      display: none;
+    }
+    #selection {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 6px;
+      background: white;
+      border: 1px solid var(--edge);
+      position: absolute;
+      left: 50%;
+      top: 5px;
+      transform: translateX(-50%);
+      z-index: 2;
+      box-shadow: 0 3px 8px #15193712;
+      border-radius: 10px;
+      width: max-content;
+      max-width: 95%;
+    }
+    #selection button {
+      font-size: 12px;
+      padding: 4px 8px;
+    }
+    #history {
+      display: flex;
+      gap: 4px;
+    }
+    #game {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    #saveDialog {
+      width: 360px;
+      padding: 22px;
+    }
+    #saveDialog input,
+    #saveDialog select {
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    #stage {
+      min-height: 210px;
+    }
+    #overlay {
+      cursor: pointer;
+    }
+    #status {
+      margin: 0;
+      padding: 5px 10px;
+      font-weight: 600;
+      border-radius: 20px;
+      max-width: 100%;
+      font-size: 12px;
+    }
+    #status.red {
+      border-radius: 6px;
+      font-weight: 500;
+      max-height: 60px;
+      overflow: auto;
+    }
+    .bar {
+      gap: 10px;
+      border-top: 1px solid var(--edge);
+      padding: 12px 18px;
+    }
+    #number {
+      width: 72px;
+    }
+    #seed {
+      width: 116px;
+    }
+    #export {
+      padding: 8px 15px;
+      font-weight: 600;
+    }
+    #previewTitle {
+      font-size: 15px;
+      max-width: 240px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    #tray {
+      padding: 0 18px 14px;
+      gap: 10px;
+    }
+    .card {
+      flex: 0 0 134px;
+      min-width: 0;
+      border-radius: 10px;
+      padding: 7px;
+      text-align: center;
+    }
+    .card svg {
+      height: clamp(60px, 10vh, 94px);
+      display: block;
+      margin-bottom: 4px;
+    }
+    .card.active {
+      box-shadow: inset 0 0 0 1px var(--blue);
+    }
+    nav {
+      padding: 10px 16px;
+    }
+    nav .space {
+      min-width: 5px;
+    }
+    #boardName {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #left details {
+      border: 0;
+    }
+    #left details summary {
+      color: #555f75;
+    }
+    #left summary + label {
+      margin-top: 15px;
+    }
+    #saveDialog h3 {
+      font-size: 17px;
+    }
+    header button {
+      border-color: transparent;
+    }
+    @media (max-height: 780px) {
+      #left section,
+      #left details {
+        padding: 10px 16px;
+      }
+      #left .quantity {
+        min-height: 36px;
+      }
+      #left label {
+        margin: 4px 0;
+      }
+      #left h2 {
+        font-size: 16px;
+      }
+    }
+    @media (max-width: 900px) {
+      header {
+        gap: 4px;
+        padding: 0 8px;
+      }
+      header button {
+        font-size: 12px;
+        padding: 6px;
+      }
+      #filename {
+        display: none;
+      }
+      nav {
+        padding: 7px;
+      }
+      .bar {
+        gap: 6px;
+      }
+    }
+    @media (max-width: 720px) {
+      main {
+        height: auto;
+        display: flex;
+        flex-direction: column;
+      }
+      article {
+        height: 82vh;
+        min-height: 550px;
+      }
+      header {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 8px;
+      }
+      header b {
+        width: 100%;
+      }
+      #left {
+        border: 0;
+      }
+      #left .quantity {
+        min-height: 35px;
+      }
+      #left label {
+        margin: 4px 0;
+      }
+    }
+    .full {
+      width: 100%;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+  <body>
+    <header>
+      <b><i>✎ Pencil Out!</i> &nbsp; Level Studio</b><span class="space"></span
+      ><button id="import">Import JSON</button
+      ><input id="file" hidden type="file" accept=".json" /><button id="production">Production</button
+      ><button id="library">Library</button><button id="campaign">Campaign</button
+      ><button class="primary" id="save">Save</button>
+    </header>
+    <main>
+      <aside id="left">
+        <section>
+          <h2>Game pieces</h2>
+          <div id="quantities"></div>
+        </section>
+        <section>
+          <label
+            ><span>Difficulty</span
+            ><select id="difficulty">
+              <option>Easy</option>
+              <option selected>Medium</option>
+              <option>Hard</option>
+              <option>Expert</option>
+            </select></label
+          >
+          <label
+            ><span>Candidates</span
+            ><select id="count">
+              <option>1</option>
+              <option selected>5</option>
+              <option>10</option>
+              <option>20</option>
+            </select></label
+          >
+          <button id="generate" class="primary full">Generate candidates</button>
+          <p id="notice" role="status"></p>
+        </section>
+        <details>
+          <summary>More options</summary>
+          <label
+            ><span>Board shape</span
+            ><select id="shape">
+              <option>Rectangle</option>
+              <option>Auto</option>
+              <option>L</option>
+              <option>U</option>
+              <option>T</option>
+              <option>Cross</option>
+              <option>Stairs</option>
+              <option value="Custom">Current board</option>
+            </select></label
+          >
+          <label><input id="auto" type="checkbox" checked />Auto size</label>
+          <div class="line" id="dimensions" hidden>
+            <span>Board size</span
+            ><input type="number" id="w" aria-label="Width" min="1" max="100" />×<input
+              type="number"
+              id="h"
+              aria-label="Height"
+              min="1"
+              max="100"
+            />
+          </div>
+          <label
+            ><span>Density</span
+            ><select id="density">
+              <option>Low</option>
+              <option selected>Medium</option>
+              <option>High</option>
+            </select></label
+          >
+          <label><span>Seed</span><input id="seed" type="number" value="101" /></label>
+          <label
+            ><span>Preserve</span
+            ><select id="keep">
+              <option>Locks only</option>
+              <option>Board shape</option>
+              <option>Special pieces</option>
+              <option>Selection</option>
+              <option>Half the pencils</option>
+            </select></label
+          >
+          <div id="portalOptions" hidden>
+            <label
+              ><span>Portal chains</span
+              ><select id="chains">
+                <option>Optional</option>
+                <option>Required</option>
+                <option>Disabled</option>
+              </select></label
+            >
+            <div class="line" id="bounds">
+              <span>Chain length</span
+              ><input id="minChain" aria-label="Minimum chain" type="number" min="2" value="2" />–<input
+                id="maxChain"
+                aria-label="Maximum chain"
+                type="number"
+                min="2"
+                placeholder="Any"
+              />
+            </div>
+          </div>
+          <label id="crossing"><input type="checkbox" id="mixed" checked />Allow portal + rubber</label>
+          <label id="multiple"><input type="checkbox" id="multi" checked />Allow multiple bounces</label>
+          <label id="depends"><input type="checkbox" id="dependency" />Require portal dependency</label>
+        </details>
+      </aside>
+      <article>
+        <nav>
+          <div id="boardName">
+            <b id="previewTitle"></b><span id="status" role="status"></span><small id="stats"></small>
+          </div>
+          <span class="space"></span>
+          <div id="history" hidden>
+            <button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button>
+          </div>
+          <button id="fit" title="Reset zoom and pan" hidden>Fit</button>
+          <button id="edit" hidden>Back</button>
+          <button id="play">▶ Play</button><span id="hearts"></span>
+          <div id="game" hidden>
+            <label><input id="sound" type="checkbox" checked />Sound</label
+            ><button id="restart">Restart</button><button id="hint">Hint</button>
+          </div>
+          <button id="run">Auto play</button>
+        </nav>
+
+        <div id="stage">
+          <div id="selection"></div>
+          <div id="plane"><canvas id="board"></canvas><canvas id="overlay"></canvas></div>
+          <div id="message"></div>
+        </div>
+
+        <div class="bar">
+          <b id="batch">Preview</b><span class="space"></span>
+          <label
+            >Level number<input id="number" type="number" required min="1" max="100" placeholder="1–100"
+          /></label>
+          <small id="filename"></small><button class="primary" id="export">Export JSON</button>
+        </div>
+        <div id="tray"></div>
+      </article>
+    </main>
+    <dialog id="saveDialog">
+      <form method="dialog">
+        <h3>Save to library</h3>
+        <input id="name" aria-label="Name" placeholder="Untitled puzzle" />
+        <select id="phase" aria-label="Status">
+          <option>Draft</option>
+          <option>Needs improvement</option>
+          <option>Ready for playtesting</option>
+          <option>Approved</option>
+          <option>Finalized</option>
+        </select>
+        <div class="row">
+          <span class="space"></span><button type="button" id="cancelSave">Cancel</button
+          ><button class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="modal">
+      <div class="row">
+        <h2 id="title"></h2>
+        <span class="space"></span><button id="close">Close</button>
+      </div>
+      <div id="list"></div>
+    </dialog>
+  </body>
+</html>

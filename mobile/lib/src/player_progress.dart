@@ -12,8 +12,16 @@ class PlayerProgress {
     this.language,
     Map<int, int>? stars,
     Set<String>? tutorials,
+    this.savedCampaign = campaignVersion,
   }) : stars = stars ?? {},
        tutorials = tutorials ?? {};
+
+  /// Numbered level files retain the v8 progress format and unlocks.
+  static const campaignVersion = 8;
+
+  /// The catalog the save was last written with (7 for saves before the
+  /// field existed). [save] records [campaignVersion].
+  final int savedCampaign;
 
   static const _channel = MethodChannel('com.vikaspawar.pencilout/music');
   int level, hints;
@@ -21,6 +29,15 @@ class PlayerProgress {
   String? language;
   final Map<int, int> stars;
   final Set<String> tutorials;
+
+  /// Every preceding level must be cleared before a later level can open.
+  int unlockedLevel(int count) {
+    var next = 1;
+    while (next < count && (stars[next] ?? 0) > 0) {
+      next++;
+    }
+    return next;
+  }
 
   static Future<PlayerProgress> load() async {
     try {
@@ -44,6 +61,7 @@ class PlayerProgress {
         music: data['music'] as bool? ?? true,
         haptics: data['haptics'] as bool? ?? true,
         language: data['language'] as String?,
+        savedCampaign: data['campaign'] as int? ?? 7,
         stars: {
           for (final entry in records.entries)
             int.parse(entry.key as String): (entry.value as int).clamp(0, 3),
@@ -73,6 +91,7 @@ class PlayerProgress {
           'language': language,
           'stars': stars.map((key, value) => MapEntry('$key', value)),
           'tutorials': tutorials.toList(),
+          'campaign': campaignVersion,
         }),
       );
     } catch (_) {

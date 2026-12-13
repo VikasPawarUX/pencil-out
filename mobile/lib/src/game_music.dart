@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Starts on the first gesture and keeps the score's position while muted.
+/// Starts when the saved preference is applied and keeps the score's position while muted.
 class GameMusic {
   static const _channel = MethodChannel('com.vikaspawar.pencilout/music');
 
@@ -36,11 +36,6 @@ class GameMusic {
     }
   }
 
-  void unlock() {
-    _requested = true;
-    if (_foreground && !_started) unawaited(_start());
-  }
-
   Future<void> _start() async {
     if (_started || _starting || !_supported || _disposed) return;
     _starting = true;
@@ -53,8 +48,9 @@ class GameMusic {
           asset.lengthInBytes,
         );
       }
-      if (_disposed || !_foreground) return;
+      if (_disposed || !_foreground || !_requested) return;
       await _channel.invokeMethod<void>('volume', _volume * _duck);
+      if (_disposed || !_foreground || !_requested) return;
       await _channel.invokeMethod<void>('play', source);
       if (_disposed) {
         await _send('release');
@@ -95,12 +91,15 @@ class GameMusic {
   }
 
   void setEnabled(bool enabled) {
+    _requested = enabled;
     _fade?.cancel();
     final target = enabled ? 1.0 : 0.0;
     if (!_started) {
       _volume = target;
+      if (enabled && _foreground) unawaited(_start());
       return;
     }
+    if (_volume == target) return;
     final initial = _volume;
     _clock
       ..reset()

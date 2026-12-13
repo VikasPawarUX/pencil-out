@@ -28,8 +28,13 @@ Object? transitJson(Transit? transit, Direction direction) => transit == null
       };
 
 void main() {
+  // Engine parity with the source game: its recorded move checks
+  // (source_rule_fixtures.json) are for the v7 boards, kept as a backup since
+  // campaign v8 replaced them (see test/campaign_v8_test.dart).
   final levels = Level.decodeCatalog(
-    File('assets/original/curatedLevels.json').readAsStringSync(),
+    File(
+      'design/campaign/backup/curatedLevels-installed-before-v8.json',
+    ).readAsStringSync(),
   );
   final fixtures =
       (jsonDecode(File('test/source_rule_fixtures.json').readAsStringSync())
@@ -59,7 +64,8 @@ void main() {
     );
 
     for (final level in levels) {
-      expect(levelErrors(level), isEmpty, reason: 'Level ${level.number}');
+      // The archived catalog deliberately contains traps, exercised below.
+      expect(placementErrors(level), isEmpty, reason: 'Level ${level.number}');
     }
   });
 
@@ -178,6 +184,7 @@ void main() {
           )
           .firstOrNull;
       if (trap == null) continue;
+      expect(levelErrors(level).join(), contains('No solution'));
       final result = puzzle.tap(trap);
       expect(result.outcome, TapOutcome.escaped);
       expect(result.closed, isNotEmpty);

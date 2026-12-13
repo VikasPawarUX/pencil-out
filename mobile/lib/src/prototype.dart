@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'board_frame.dart';
+import 'board_tap_region.dart';
 import 'button_dots.dart';
 import 'campaign_art.dart';
 import 'campaign_flight.dart';
@@ -15,6 +16,7 @@ import 'game_music.dart';
 import 'game_sounds.dart';
 import 'game_strings.dart';
 import 'level.dart';
+import 'level_catalog.dart';
 import 'pencil_fx.dart';
 import 'pencil_motion.dart';
 import 'play_effects.dart';
@@ -26,9 +28,9 @@ const _textures = 'assets/original/prototype';
 /// The desk photo behind [level] for a viewport of [size].
 String deskAsset(Level level, Size size) {
   final orientation = size.width <= size.height ? 'portrait' : 'landscape';
-  return level.number <= 2
+  return level.usePrototype
       ? '$_textures/desk-$orientation.png'
-      : '$campaignAssetRoot/desk-${level.themeIndex}-$orientation.png';
+      : '$levelArtFolder/desk-${level.themeIndex}-$orientation.png';
 }
 
 class Prototype extends StatefulWidget {
@@ -37,6 +39,7 @@ class Prototype extends StatefulWidget {
     required this.level,
     this.nextLevel,
     this.progress,
+    this.music,
     this.initialArt,
     this.campaign = const [],
     required this.strings,
@@ -46,6 +49,7 @@ class Prototype extends StatefulWidget {
   final Level level;
   final Level? nextLevel;
   final PlayerProgress? progress;
+  final GameMusic? music;
   final CampaignArt? initialArt;
   final List<Level> campaign;
   final GameStrings strings;
@@ -63,7 +67,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
       : widget.strings.select(_progress.language!);
   late bool _sound = _progress.sound;
   late bool _music = _progress.music;
-  final _gameMusic = GameMusic();
+  late final _gameMusic = widget.music ?? GameMusic();
   late final _sounds = GameSounds(
     enabled: _progress.sound,
     haptics: _progress.haptics,
@@ -100,6 +104,49 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   final _warps = <int, CampaignPencilWarp>{};
   final _pendingPortals = <Portal>{};
   late CampaignArt? _art = widget.initialArt;
+  CampaignArt? _pencilDetail;
+  int _requestedPencilDensity = 0;
+  int _detailGeneration = 0;
+
+  void _requestPencilDetail(Level level, BoardFrame frame, double pixelRatio) {
+    // Decode the 288 px-per-cell pencil art straight to this screen's own
+    // pixels per cell. The frame keeps that a multiple of 4 and the atlas is
+    // laid out on a matching grid, so pencils draw 1:1, pixel for pixel,
+    // like the web game's native render: no GPU shrinking, no mipmap blur.
+    // Smaller screens also decode less, so memory drops with them.
+    final density = math.min(288, (frame.pixelsPerUnit * pixelRatio).round());
+    if (density == _requestedPencilDensity) return;
+    _requestedPencilDensity = density;
+    unawaited(_loadPencilDetail(level, density, ++_detailGeneration));
+  }
+
+  Future<void> _loadPencilDetail(
+    Level level,
+    int density,
+    int generation,
+  ) async {
+    CampaignArt detail;
+    try {
+      detail = await CampaignArt.load(
+        level.number,
+        bundle: _art?.bundle,
+        pencilDetail: true,
+        decodeDensity: density,
+      );
+    } catch (error) {
+      debugPrint('Pencil Out detail artwork for level ${level.number}: $error');
+      return;
+    }
+    if (!mounted || generation != _detailGeneration) {
+      detail.dispose();
+      return;
+    }
+    final previous = _pencilDetail;
+    setState(() => _pencilDetail = detail);
+    if (previous != null) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    }
+  }
 
   /// Levels 1–2: the full-board pencil textures (and angry faces) as images.
   Map<String, ui.Image> _sprites = {};
@@ -144,6 +191,14 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   bool _foreground = true;
   late final AppLifecycleListener _lifecycle;
   BoardFrame? _frame;
+  int _tapSession = 0;
+  final _activePointers = <int>{};
+  bool _multiTouch = false;
+
+  void _endPointer(PointerEvent event) {
+    _activePointers.remove(event.pointer);
+    if (_activePointers.isEmpty) _multiTouch = false;
+  }
 
   @override
   void initState() {
@@ -153,13 +208,12 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
           !_paused && _foreground && !_adPlaying && !_complete && !_failed,
       pencils: () => [
         for (final pencil in _puzzle.live.values)
-          if (!_escaping.containsKey(pencil.id) &&
-              !_puzzle.live.containsKey(pencil.ghostFrom) &&
-              !_leavingBoard.contains(pencil.ghostFrom))
+          if (!_escaping.containsKey(pencil.id) && !_isDormant(pencil))
             pencil.id,
       ],
     );
-    _gameMusic.setEnabled(_music);
+    if (widget.music == null) _gameMusic.setEnabled(_music);
+    _sounds.prepare();
     if (_art == null) _loadArtwork(widget.level);
     _buttonPhase = AnimationController(
       vsync: this,
@@ -277,6 +331,8 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   ObstacleFx _blockReaction(int id) =>
       _blockFx.putIfAbsent(id, WoodBlockFx.new);
 
+  ObstacleFx _rubberReaction(int id) => _blockFx.putIfAbsent(id, RubberFx.new);
+
   void _kickFx() {
     if (_fxTicker.isActive) return;
     _fxClock = Duration.zero;
@@ -299,6 +355,19 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   }
 
   FxSprite? _sprite(BoardFrame frame, String layer, Size size) {
+    final detail = _pencilDetail;
+    final detailedArea = detail?.bounds(layer);
+    if (detail != null && detailedArea != null) {
+      final center = size.center(Offset.zero);
+      final world = detailedArea.world;
+      final scale = frame.pixelsPerUnit;
+      return FxSprite(
+        detail.image,
+        detailedArea.source,
+        (center + world.topLeft * scale) &
+            Size(world.width * scale, world.height * scale),
+      );
+    }
     final image = _sprites[layer];
     if (image != null) {
       final crop = _spriteCrops[layer];
@@ -415,6 +484,11 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     );
   }
 
+  bool _isDormant(Pencil pencil) =>
+      pencil.ghostFrom != null &&
+      (_puzzle.live.containsKey(pencil.ghostFrom) ||
+          _leavingBoard.contains(pencil.ghostFrom));
+
   void _wakeGhosts(int id) {
     for (final ghost in _puzzle.level.pencils) {
       if (ghost.ghostFrom != id || !_puzzle.live.containsKey(ghost.id)) {
@@ -428,7 +502,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
         vsync: this,
         duration: const Duration(milliseconds: 350),
       );
-      _ghostWake[ghost.id] = wake;
+      setState(() => _ghostWake[ghost.id] = wake);
       wake.forward().whenComplete(() {
         if (!mounted || _ghostWake[ghost.id] != wake) return;
         setState(() => _ghostWake.remove(ghost.id));
@@ -440,7 +514,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   Future<void> _loadArtwork(Level source) async {
     final level = source.number;
     final generation = ++_loadingClips;
-    if (level > 2) {
+    if (!source.usePrototype) {
       final art = await CampaignArt.load(level);
       if (!mounted || generation != _loadingClips) {
         art.dispose();
@@ -449,7 +523,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
       setState(() => _art = art);
       return;
     }
-    final clips = await widget.escapeLibrary.loadLevel(level);
+    final clips = await widget.escapeLibrary.loadLevel(source);
     if (!mounted || generation != _loadingClips) {
       for (final clip in clips.values) {
         clip.dispose();
@@ -477,10 +551,15 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     _clips = {};
     _art?.dispose();
     _art = null;
+    final detail = _pencilDetail;
+    _pencilDetail = null;
+    _requestedPencilDensity = 0;
+    _detailGeneration++;
     final sprites = _sprites;
     _sprites = {};
     // Painted this frame still; freed once it is gone.
     SchedulerBinding.instance.addPostFrameCallback((_) {
+      detail?.dispose();
       for (final image in sprites.values) {
         image.dispose();
       }
@@ -488,12 +567,12 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   }
 
   void _prepareWarp(int id, CampaignFlight flight) {
-    final art = _art;
+    final art = _pencilDetail ?? _art;
     final pencil = flight.pencil;
     final bends =
         pencil.cells.map((cell) => cell.x).toSet().length > 1 &&
         pencil.cells.map((cell) => cell.y).toSet().length > 1;
-    if (art == null || !bends) return;
+    if (art == null || !(bends || flight.routed)) return;
     final texture = art.texture('pencil-$id');
     if (texture == null) return;
     _warps[id] = CampaignPencilWarp(
@@ -501,7 +580,9 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
       level: _puzzle.level,
       image: texture.image,
       world: texture.world,
-      sourceScale: art.sourceScale,
+      // Texture pixels per board unit as decoded (the atlas may be decoded
+      // below its baked density).
+      sourceScale: art.decodedDensity,
     );
   }
 
@@ -567,7 +648,9 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
       _watch.start();
     }
     if (!_boardLeaving && !_boardMotion.isCompleted) _boardMotion.forward();
-    for (final animation in _escaping.values) {
+    // A copy: forwarding a finished animation completes it at once, and its
+    // status listener removes it from [_escaping].
+    for (final animation in _escaping.values.toList()) {
       animation.forward();
     }
   }
@@ -681,6 +764,8 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
         ..duration = _introDuration(level)
         ..forward(from: 0);
       _puzzle = Puzzle(level);
+      _tapSession++;
+      _frame = null;
       _showIntro = true;
       _guidedMove = null;
       _complete = false;
@@ -703,23 +788,16 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     _noteActivity();
   }
 
-  /// The furthest level the player may start: one past their best won
-  /// level, or the saved level if that is further.
-  int get _unlockedLevel {
-    final won = _bestStars.keys.fold(0, math.max);
-    final count = widget.campaign.isEmpty
-        ? _puzzle.level.number
-        : widget.campaign.length;
-    return math.min(count, math.max(_progress.level, won + 1));
-  }
+  int get _unlockedLevel => widget.campaign.isEmpty
+      ? _puzzle.level.number
+      : _progress.unlockedLevel(widget.campaign.length);
 
-  /// From the level list: start [number] (a replay or the next level).
+  /// From the completion screen's level list.
   void _playLevel(int number) {
-    if (widget.campaign.isEmpty) {
-      _startLevel(_puzzle.level);
-      return;
-    }
-    _startLevel(widget.campaign[number - 1]);
+    if (number < 1 || number > _unlockedLevel) return;
+    _startLevel(
+      widget.campaign.isEmpty ? _puzzle.level : widget.campaign[number - 1],
+    );
   }
 
   double get _clockSeconds => _rumbleClock.elapsedMicroseconds / 1e6;
@@ -867,6 +945,15 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   }
 
   void _pick(BoardFrame frame, Offset position) {
+    if (_puzzle.level.usePrototype) {
+      for (final pencil in _puzzle.live.values.toList().reversed) {
+        if (_hitRect(frame, pencil).contains(position)) {
+          _tap(pencil);
+          return;
+        }
+      }
+      return;
+    }
     final point = frame.boardPoint(_puzzle.level, position);
     final x = point.x.round();
     final y = point.y.round();
@@ -913,6 +1000,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
       return;
     }
     _tap(pencil, _puzzle.tipFor(pencil.id, x: point.x, y: point.y));
+    return;
   }
 
   void _tap(Pencil pencil, [Tip tip = Tip.head]) {
@@ -925,7 +1013,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
         !_puzzle.live.containsKey(pencil.id) ||
         _escaping.containsKey(pencil.id) ||
         _puzzle.lost ||
-        (_puzzle.level.number <= 2 ? _clips.isEmpty : _art == null)) {
+        (_puzzle.level.usePrototype ? _clips.isEmpty : _art == null)) {
       return;
     }
     if (_puzzle.live.containsKey(pencil.ghostFrom) ||
@@ -1012,9 +1100,16 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
       _pendingPortals.addAll(result.closed);
       for (final member in result.check!.members) {
         final id = member.id;
-        final clip = _clips[id];
+        final clip = member.transits.isEmpty && member.bounces.isEmpty
+            ? _clips[id]
+            : null;
         final flight = clip == null
-            ? CampaignFlight(group[id]!, member, _puzzle.level)
+            ? CampaignFlight(
+                group[id]!,
+                member,
+                _puzzle.level,
+                viewportReach: _frame?.viewportReach ?? 14,
+              )
             : null;
         final span = clip?.duration ?? flight!.duration;
         final leave = clip?.leaveTime ?? flight!.leaveTime;
@@ -1034,24 +1129,54 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
         if (member == result.check!.members.first) {
           _slideFeedback(member, timing);
         }
-        var portalUpdated = false;
+        final passages = timing.legs.where((l) => l.portal != null).toList();
+        var passage = 0;
+        var lastSound = -1.0;
+        void cue(double time, void Function() play) {
+          if (time - lastSound >= .06) {
+            play();
+            lastSound = time;
+          }
+        }
+
         var hopped = false;
         var intake = false;
+        final turns = [...?flight?.bounceTimes];
+        var turnIndex = 0;
         animation.addListener(() {
           final time = animation.value * span;
+          while (turns.isNotEmpty && time >= turns.first.time) {
+            final turn = turns.removeAt(0);
+            final hit = member.bounces[turnIndex++];
+            _rubberReaction(turn.rubber).bump(hit.outgoing.dx, hit.outgoing.dy);
+            _kickFx();
+            cue(time, _sounds.bounce);
+          }
           if (transit == null && !hopped && time >= timing.hopTime) {
             hopped = true;
             _sounds.poof();
           }
-          if (transit != null && !intake && time >= timing.portalInTime) {
-            intake = true;
-            _sounds.portalIn();
-          }
-          if (!portalUpdated &&
-              transit != null &&
-              time >= timing.portalCloseTime) {
-            portalUpdated = true;
-            _sounds.portalOut();
+          while (passage < passages.length) {
+            final leg = passages[passage];
+            final transit = leg.portal!;
+            if (time < leg.end) break;
+            if (!intake) {
+              intake = true;
+              cue(time, _sounds.portalIn);
+            }
+            if (time < leg.end + CampaignFlight.intake) break;
+            cue(time, _sounds.portalOut);
+            intake = false;
+            passage++;
+            if (passages
+                .skip(passage)
+                .any(
+                  (l) =>
+                      l.portal!.entrance == transit.entrance ||
+                      l.portal!.exit == transit.entrance,
+                )) {
+              continue;
+            }
             final frame = _frame;
             if (closing &&
                 frame != null &&
@@ -1118,9 +1243,28 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
         );
         _escaping[id] = animation;
         if (index == 0) {
+          final contacts = member.transit == null
+              ? const <({double time, int rubber})>[]
+              : bounce.bounceTimes;
+          var contact = 0;
+          var previous = -1.0;
           var hit = false;
           animation.addListener(() {
-            if (hit || animation.value * bounce.duration < bounce.impactTime) {
+            final elapsed = animation.value * bounce.duration;
+            while (contact < contacts.length &&
+                elapsed >= contacts[contact].time) {
+              final turn = member.bounces[contact++];
+              _rubberReaction(
+                turn.rubber.id,
+              ).bump(turn.outgoing.dx, turn.outgoing.dy);
+              _kickFx();
+              if (elapsed - previous > .06 &&
+                  bounce.impactTime - elapsed > .06) {
+                _sounds.bounce();
+                previous = elapsed;
+              }
+            }
+            if (hit || elapsed < bounce.impactTime) {
               return;
             }
             hit = true;
@@ -1185,7 +1329,12 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
           (blocker >= 1000 || !_escaping.containsKey(blocker))) {
         // `hitBlocker`: react at the contact, not with the whole body.
         _sounds.wobble();
-        final dir = member.direction;
+        final dir =
+            member.bounces
+                .where((b) => b.step <= (member.collisionIndex ?? 0))
+                .lastOrNull
+                ?.outgoing ??
+            member.direction;
         if (blocker >= 1000) {
           _blockReaction(blocker).bump(dir.dx, dir.dy);
         } else if (hit != null) {
@@ -1296,7 +1445,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     _fxTicker.dispose();
     _clearWarps();
     _clearClips();
-    _gameMusic.dispose();
+    if (widget.music == null) _gameMusic.dispose();
     _lifecycle.dispose();
     for (final animation in _escaping.values) {
       animation.dispose();
@@ -1313,20 +1462,40 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final frame = BoardFrame(level, size, safe);
+        final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+        final frame = BoardFrame(
+          level,
+          size,
+          safe,
+          devicePixelRatio: pixelRatio,
+        );
         _frame = frame;
+        if (!level.usePrototype) _requestPencilDetail(level, frame, pixelRatio);
+        final boardArt = _art;
         final compact = size.width <= 420;
         final teaching = _showIntro ? _teaching(level) : null;
         final guide = _guidedMove ?? teaching?.move;
         final controls = _HudLayout(size, safe);
+        final canTapBoard =
+            !_paused &&
+            !_restarting &&
+            !_boardLeaving &&
+            !_complete &&
+            !_failed &&
+            !_adPlaying &&
+            !_rewardUnavailable &&
+            _foreground;
         return ButtonDotPhase(
           phase: _buttonPhase,
           child: Listener(
-            onPointerDown: (_) {
-              _gameMusic.unlock();
+            onPointerDown: (event) {
+              _activePointers.add(event.pointer);
+              _multiTouch = _multiTouch || _activePointers.length > 1;
               _sounds.unlock();
               _noteActivity();
             },
+            onPointerUp: _endPointer,
+            onPointerCancel: _endPointer,
             child: ClipRect(
               child: Stack(
                 fit: StackFit.expand,
@@ -1339,7 +1508,11 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                       filterQuality: FilterQuality.medium,
                     ),
                   ),
-                  Positioned.fill(
+                  BoardTapRegion(
+                    key: ValueKey(_tapSession),
+                    enabled: canTapBoard,
+                    canTap: () => !_multiTouch,
+                    onTap: (point) => _pick(frame, point - _rumble.value),
                     child: AnimatedBuilder(
                       animation: _boardOut,
                       builder: (context, child) {
@@ -1375,14 +1548,15 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                               child: AnimatedBuilder(
                                 animation: _boardMotion,
                                 child: RepaintBoundary(
-                                  child: level.number <= 2
+                                  child: level.usePrototype
                                       ? Image.asset(
                                           '$_textures/board.png',
                                           fit: BoxFit.fill,
                                         )
-                                      : _art != null
+                                      : boardArt != null
                                       ? CampaignLayer(
-                                          art: _art!,
+                                          art: boardArt,
+                                          detail: _pencilDetail,
                                           frame: frame,
                                           layers: [
                                             'board',
@@ -1401,23 +1575,27 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                 },
                               ),
                             ),
-                            if (_art != null)
-                              for (final (index, block)
-                                  in level.woodBlocks.indexed)
+                            if (boardArt != null)
+                              for (final rubber in level.mirrors)
                                 Positioned.fromRect(
                                   rect: frame.textureRect,
                                   child: IgnorePointer(
                                     child: CustomPaint(
                                       painter: _ObstaclePainter(
-                                        art: _art!,
+                                        art:
+                                            _pencilDetail?.hasLayer(
+                                                  'bounce-${rubber.id}',
+                                                ) ??
+                                                false
+                                            ? _pencilDetail!
+                                            : boardArt,
                                         frame: frame,
                                         level: level,
-                                        cells: block.cells.toList(),
-                                        layer: 'block-${block.id}',
-                                        fx: _blockReaction(block.id),
+                                        cells: [rubber.cell],
+                                        layer: 'bounce-${rubber.id}',
+                                        fx: _rubberReaction(rubber.id),
                                         motion: _boardMotion,
                                         paperScale: _paperScale,
-                                        // PopInAnim(0.08 + i·0.05) on the intro clock.
                                         popIn: () => _boardLeaving
                                             ? 1
                                             : obstaclePopIn(
@@ -1426,7 +1604,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                                       level,
                                                     ).inMilliseconds /
                                                     1000,
-                                                .08 + index * .05,
+                                                .1,
                                               ),
                                       ),
                                     ),
@@ -1443,7 +1621,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                     ]),
                                     builder: (context, child) {
                                       final flight = _flights[entry.key];
-                                      final clip = flight?.bumpTarget == null
+                                      final clip = flight == null
                                           ? _clips[entry.key]
                                           : null;
                                       return Transform.scale(
@@ -1487,22 +1665,17 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                       lookup: (layer, size) =>
                                           _sprite(frame, layer, size),
                                       fx: _fx(pencil.id),
-                                      ready: level.number <= 2
-                                          ? _sprites.isNotEmpty
-                                          : _art != null,
+                                      ready: level.usePrototype
+                                          ? _sprites.isNotEmpty ||
+                                                _pencilDetail != null
+                                          : _art != null ||
+                                                _pencilDetail != null,
+                                      waking: _ghostWake.containsKey(pencil.id),
                                       painter: () => PencilFxPainter(
                                         fx: _fx(pencil.id),
                                         lookup: (layer, size) =>
                                             _sprite(frame, layer, size),
-                                        layer:
-                                            _art != null &&
-                                                pencil.ghostFrom != null &&
-                                                (_puzzle.live.containsKey(
-                                                      pencil.ghostFrom,
-                                                    ) ||
-                                                    _leavingBoard.contains(
-                                                      pencil.ghostFrom,
-                                                    ))
+                                        layer: _isDormant(pencil)
                                             ? 'ghost-${pencil.id}'
                                             : 'pencil-${pencil.id}',
                                         angryLayer: 'angry-${pencil.id}',
@@ -1513,40 +1686,17 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                         wake: _ghostWake[pencil.id],
                                         ghostLayer: 'ghost-${pencil.id}',
                                       ),
-                                      child: level.number <= 2
+                                      child: level.usePrototype
                                           ? Image.asset(
                                               '$_textures/${level.number == 1 ? '' : 'level-${level.number}-'}pencil-${pencil.id}.png',
                                               fit: BoxFit.fill,
-                                            )
-                                          : _art != null
-                                          ? CampaignLayer(
-                                              art: _art!,
-                                              frame: frame,
-                                              layers: [
-                                                pencil.ghostFrom != null &&
-                                                        (_puzzle.live
-                                                                .containsKey(
-                                                                  pencil
-                                                                      .ghostFrom,
-                                                                ) ||
-                                                            _leavingBoard
-                                                                .contains(
-                                                                  pencil
-                                                                      .ghostFrom,
-                                                                ))
-                                                    ? 'ghost-${pencil.id}'
-                                                    : 'pencil-${pencil.id}',
-                                              ],
-                                              wake: _ghostWake[pencil.id],
-                                              ghostLayer: 'ghost-${pencil.id}',
                                             )
                                           : const SizedBox.expand(),
                                     ),
                                     flight: _flights[pencil.id],
                                     warp: _warps[pencil.id],
                                     animation: _escaping[pencil.id],
-                                    clip:
-                                        _flights[pencil.id]?.bumpTarget == null
+                                    clip: _flights[pencil.id] == null
                                         ? _clips[pencil.id]
                                         : null,
                                     entrance: _boardMotion,
@@ -1566,7 +1716,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                     pencil: pencil,
                                   ),
                                 ),
-                            if (_art != null)
+                            if (boardArt != null)
                               for (final pencil in level.pencils)
                                 if ((pencil.partner ?? -1) > pencil.id &&
                                     (_puzzle.live.containsKey(pencil.id) ||
@@ -1579,7 +1729,8 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                             _escaping[pencil.id] ??
                                             _boardMotion,
                                         child: CampaignLayer(
-                                          art: _art!,
+                                          art: boardArt,
+                                          detail: _pencilDetail,
                                           frame: frame,
                                           layers: ['tape-${pencil.id}'],
                                         ),
@@ -1597,8 +1748,9 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                           final time =
                                               flight.duration *
                                               controller.value;
-                                          if (time > flight.leaveTime + .18)
+                                          if (time > flight.leaveTime + .18) {
                                             return const SizedBox.expand();
+                                          }
                                           final partner =
                                               _flights[pencil.partner];
                                           final first = flight
@@ -1621,28 +1773,65 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                       ),
                                     ),
                                   ),
+                            // Fixed blocks sit above pencil artwork so a
+                            // pencil's baked shadow cannot cover the wood.
+                            if (boardArt != null)
+                              for (final (index, block)
+                                  in level.woodBlocks.indexed)
+                                Positioned.fromRect(
+                                  rect: frame.textureRect,
+                                  child: IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: _ObstaclePainter(
+                                        art:
+                                            _pencilDetail?.hasLayer(
+                                                  'block-${block.id}',
+                                                ) ??
+                                                false
+                                            ? _pencilDetail!
+                                            : boardArt,
+                                        frame: frame,
+                                        level: level,
+                                        cells: block.cells.toList(),
+                                        layer: 'block-${block.id}',
+                                        fx: _blockReaction(block.id),
+                                        motion: _boardMotion,
+                                        paperScale: _paperScale,
+                                        // PopInAnim(0.08 + i·0.05) on the intro clock.
+                                        popIn: () => _boardLeaving
+                                            ? 1
+                                            : obstaclePopIn(
+                                                _boardMotion.value *
+                                                    _introDuration(
+                                                      level,
+                                                    ).inMilliseconds /
+                                                    1000,
+                                                .08 + index * .05,
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            if (level.usePrototype)
+                              for (final pencil in _puzzle.live.values)
+                                Positioned.fromRect(
+                                  rect: _hitRect(frame, pencil),
+                                  child: Semantics(
+                                    label:
+                                        "${const ['Blue', 'Yellow', 'Pink', 'Green', 'Purple', 'Orange', 'Cyan', 'Red'][pencil.color % 8]} pencil",
+                                    button: true,
+                                    onTap: () => _tap(pencil),
+                                    child: const Listener(
+                                      behavior: HitTestBehavior.opaque,
+                                      child: SizedBox.expand(),
+                                    ),
+                                  ),
+                                ),
                           ],
                         ),
                       ),
                     ),
                   ),
-                  if (level.number > 2)
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTapUp: (event) => _pick(frame, event.localPosition),
-                      ),
-                    ),
-                  if (level.number <= 2)
-                    for (final pencil in _puzzle.live.values)
-                      Positioned.fromRect(
-                        rect: _hitRect(frame, pencil),
-                        child: _HitTarget(
-                          label:
-                              "${['Blue', 'Yellow', 'Pink', 'Green', 'Purple'][pencil.color]} pencil",
-                          onTap: () => _tap(pencil),
-                        ),
-                      ),
                   IgnorePointer(
                     child: CustomPaint(
                       painter: _HudPainter(
@@ -1678,6 +1867,7 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                           word: text('level'),
                           number: '${level.number}',
                           label: text('levelAria', {'n': level.number}),
+                          coverColor: _notebookCoverColors[level.themeIndex],
                         ),
                         builder: (context, child) {
                           if (MediaQuery.disableAnimationsOf(context)) {
@@ -1776,16 +1966,25 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
                                   _complete ||
                                   _failed
                               ? null
-                              : _tipTarget(frame, teaching.move);
+                              : _tipTarget(frame, teaching.key, teaching.move);
                           return TeachingTip(
                             label: teaching == null ? null : text(teaching.key),
                             anchor: target?.anchor,
                             obstacles: target?.obstacles ?? const [],
                             hand: teaching?.move != null,
+                            belowFirst:
+                                teaching?.key == 'tipTape' ||
+                                teaching?.key == 'tipHole',
                             minTop: BoardFrame.topInset(size, safe),
+                            // Wide screens have room between the two bottom
+                            // buttons for the portal tip below the exit.
                             maxBottom:
-                                size.height -
-                                BoardFrame.bottomInset(size, safe),
+                                teaching?.key == 'tipHole' &&
+                                    size.width - safe.horizontal >= 760 &&
+                                    size.width > size.height
+                                ? size.height - safe.bottom - 18
+                                : size.height -
+                                      BoardFrame.bottomInset(size, safe),
                           );
                         },
                       ),
@@ -1855,26 +2054,8 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
   }
 
   ({String key, Move? move})? _teaching(Level level) {
-    if (level.number == 2) return (key: 'tipBump', move: null);
-    final features = <String>[
-      if (level.pencils.any((pencil) => pencil.ghostFrom != null)) 'tipGhost',
-      if (level.portals.isNotEmpty) 'tipHole',
-      if (level.pencils.any((pencil) => pencil.partner != null)) 'tipTape',
-      if (level.woodBlocks.isNotEmpty) 'tipWoodBlock',
-      if (level.pencils.any((pencil) => pencil.doubleHeaded)) 'tipDouble',
-    ];
-    final key = switch (level.number) {
-      1 => 'tipSlide',
-      3 => 'tipDouble',
-      6 => 'tipWoodBlock',
-      10 => 'tipHole',
-      15 => 'tipTape',
-      20 => 'tipGhost',
-      _ =>
-        features
-            .where((feature) => !_progress.tutorials.contains(feature))
-            .firstOrNull,
-    };
+    final key = tutorialLevels[level.number];
+    if (key == 'tipBump') return (key: 'tipBump', move: null);
     if (key == null) return null;
     final moves = _puzzle.safeMoves.toList();
     final featured = moves.where((move) {
@@ -1884,19 +2065,29 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
         'tipHole' =>
           _puzzle.check(move)!.members.any((member) => member.transit != null),
         'tipTape' => pencil.partner != null,
+        'tipBounce' =>
+          _puzzle.check(move)!.members.any((m) => m.bounces.isNotEmpty),
         'tipGhost' => level.pencils.any(
           (ghost) => ghost.ghostFrom == pencil.id,
         ),
         _ => true,
       };
     }).firstOrNull;
+    // The tape tip is about the taped pair: while the pair can't move yet,
+    // it points at them with no guide hand rather than at another pencil.
+    if (key == 'tipTape') return (key: key, move: featured);
     return (key: key, move: featured ?? moves.firstOrNull);
   }
 
   /// The pencil a teaching tip is about: the one it teaches to move, or
   /// (with no move, `tipBump`) one that would run into another pencil.
-  Pencil? _tipPencil(Move? move) {
+  Pencil? _tipPencil(Move? move, [String? key]) {
     Pencil? pencil = move == null ? null : _puzzle.live[move.id];
+    if (key == 'tipTape') {
+      pencil ??= _puzzle.live.values
+          .where((candidate) => candidate.partner != null)
+          .firstOrNull;
+    }
     pencil ??= _puzzle.live.values.where((candidate) {
       final check = _puzzle.check((id: candidate.id, tip: Tip.head));
       return check != null &&
@@ -1922,19 +2113,40 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     );
   }
 
-  /// The middle of each side of the teaching pencil, and what the bubble
-  /// should rather not cover: every other piece, the portals and the hand.
+  /// The sides of the featured piece or portal, and the other board elements
+  /// the bubble should avoid.
   ({TipAnchor anchor, List<Rect> obstacles})? _tipTarget(
     BoardFrame frame,
+    String key,
     Move? move,
   ) {
     final level = _puzzle.level;
-    final pencil = _tipPencil(move);
+    final pencil = _tipPencil(move, key);
     if (pencil == null) return null;
-    final points = pencil.cells
-        .map((cell) => frame.cellCenter(level, cell))
-        .toList();
-    final body = _footprint(frame, pencil.cells, .5);
+    // The tape tip points at the taped pair as one piece.
+    final partner = key == 'tipTape' && pencil.partner != null
+        ? _puzzle.live[pencil.partner]
+        : null;
+    final featured = {pencil.id, ?partner?.id};
+    final cells = [...pencil.cells, ...?partner?.cells];
+    final points = cells.map((cell) => frame.cellCenter(level, cell)).toList();
+    // Either mouth can be entered. Point at the guided move's actual exit.
+    final portalCell = key == 'tipHole'
+        ? (move == null
+                  ? null
+                  : _puzzle
+                        .check(move)
+                        ?.members
+                        .map((member) => member.transit)
+                        .nonNulls
+                        .firstOrNull
+                        ?.exit) ??
+              _puzzle.openPortals.firstOrNull?.exit
+        : null;
+    final portal = portalCell == null
+        ? null
+        : _footprint(frame, [portalCell], .35);
+    final body = _footprint(frame, cells, .5);
     // The middle of the run of cells on each extreme row / column.
     double middle(Iterable<double> values) =>
         values.reduce((a, b) => a + b) / values.length;
@@ -1945,29 +2157,43 @@ class _PrototypeState extends State<Prototype> with TickerProviderStateMixin {
     final minX = points.map((p) => p.dx).reduce(math.min);
     final maxX = points.map((p) => p.dx).reduce(math.max);
     const gap = 4.0;
-    final anchor = (
-      top: Offset(across((p) => p.dy - minY < 1, (p) => p.dx), body.top - gap),
-      bottom: Offset(
-        across((p) => maxY - p.dy < 1, (p) => p.dx),
-        body.bottom + gap,
-      ),
-      left: Offset(
-        body.left - gap,
-        across((p) => p.dx - minX < 1, (p) => p.dy),
-      ),
-      right: Offset(
-        body.right + gap,
-        across((p) => maxX - p.dx < 1, (p) => p.dy),
-      ),
-    );
+    // Cells on one row (or column) sit within half a cell of each other even
+    // on the board's resting tilt.
+    final row = frame.pixelsPerUnit * .5;
+    final anchor = portal != null
+        ? (
+            top: portal.topCenter - const Offset(0, gap),
+            bottom: portal.bottomCenter + const Offset(0, gap),
+            left: portal.centerLeft - const Offset(gap, 0),
+            right: portal.centerRight + const Offset(gap, 0),
+          )
+        : (
+            top: Offset(
+              across((p) => p.dy - minY < row, (p) => p.dx),
+              body.top - gap,
+            ),
+            bottom: Offset(
+              across((p) => maxY - p.dy < row, (p) => p.dx),
+              body.bottom + gap,
+            ),
+            left: Offset(
+              body.left - gap,
+              across((p) => p.dx - minX < row, (p) => p.dy),
+            ),
+            right: Offset(
+              body.right + gap,
+              across((p) => maxX - p.dx < row, (p) => p.dy),
+            ),
+          );
     final obstacles = <Rect>[
+      ?portal,
       body,
       for (final other in _puzzle.live.values)
-        if (other.id != pencil.id) _footprint(frame, other.cells, .45),
+        if (!featured.contains(other.id)) _footprint(frame, other.cells, .45),
       for (final block in level.woodBlocks) _footprint(frame, block.cells, .45),
       for (final portal in level.portals)
         for (final cell in [portal.entrance, portal.exit])
-          _footprint(frame, [cell], .4),
+          if (cell != portalCell) _footprint(frame, [cell], .4),
       // The guide hand, which hangs below and right of where it taps.
       if (move != null)
         () {
@@ -2066,6 +2292,7 @@ class _FxArtwork extends StatelessWidget {
     required this.fx,
     required this.ready,
     required this.painter,
+    required this.waking,
     required this.child,
     required this.eyes,
     required this.pencil,
@@ -2076,6 +2303,7 @@ class _FxArtwork extends StatelessWidget {
 
   /// The sprites the painter draws from are loaded.
   final bool ready;
+  final bool waking;
   final PencilFxPainter Function() painter;
   final Widget child;
 
@@ -2089,17 +2317,14 @@ class _FxArtwork extends StatelessWidget {
     listenable: Listenable.merge([fx, eyes]),
     child: child,
     builder: (context, child) {
-      if (ready && fx.active) {
-        return CustomPaint(painter: painter(), size: Size.infinite);
-      }
-      final face = ready ? eyes.frameOf(pencil) : null;
-      if (face == null) return child!;
+      if (!ready) return child!;
+      final face = fx.active || waking ? null : eyes.frameOf(pencil);
       return CustomPaint(
-        foregroundPainter: FaceOverlayPainter(
-          lookup: lookup,
-          layer: '$face-$pencil',
-        ),
-        child: child,
+        painter: painter(),
+        foregroundPainter: face == null
+            ? null
+            : FaceOverlayPainter(lookup: lookup, layer: '$face-$pencil'),
+        size: Size.infinite,
       );
     },
   );
@@ -2577,6 +2802,17 @@ const _ink = Color(0xff6b4239);
 const _white = Color(0xffffffff);
 const _shadow = Color(0x476b4239);
 
+// NOTEBOOK_COVER_COLORS in the web board renderer, in theme-index order.
+const _notebookCoverColors = [
+  Color(0xff3db6ab),
+  Color(0xffec7f63),
+  Color(0xff8f7bd8),
+  Color(0xff4f90d8),
+  Color(0xffe3a33c),
+  Color(0xff3fbf8e),
+  Color(0xff3a6fb8),
+];
+
 /// `#level-label`: a sticky note held by washi tape (style.css "Stationery
 /// set"), with the paper grain, a sheen, a folded corner and printed ink.
 class _LevelNote extends StatelessWidget {
@@ -2584,11 +2820,13 @@ class _LevelNote extends StatelessWidget {
     required this.word,
     required this.number,
     required this.label,
+    required this.coverColor,
   });
 
   final String word;
   final String number;
   final String label;
+  final Color coverColor;
 
   @override
   Widget build(BuildContext context) {
@@ -2695,7 +2933,7 @@ class _LevelNote extends StatelessWidget {
                 ),
               ),
             ),
-            // `::before`: blue striped washi tape over the top edge, 46% wide.
+            // `::before`: cover-tinted washi tape over the top edge.
             Positioned(
               top: (compact ? -8 : -9) * k,
               left: 0,
@@ -2706,7 +2944,9 @@ class _LevelNote extends StatelessWidget {
                   angle: math.pi / 180,
                   child: CustomPaint(
                     size: Size.fromHeight((compact ? 14 : 16) * k),
-                    painter: const _TapePainter(),
+                    painter: _TapePainter(
+                      Color.lerp(const Color(0xfffffaf0), coverColor, .62)!,
+                    ),
                   ),
                 ),
               ),
@@ -2785,10 +3025,11 @@ class _NoteCornerPainter extends CustomPainter {
   bool shouldRepaint(_NoteCornerPainter oldDelegate) => false;
 }
 
-/// `repeating-linear-gradient(-45deg, rgba(255,255,255,.4) 0 6px,
-/// transparent 6px 12px), rgba(141,200,230,.9)`, 2 px corners.
+/// Translucent white stripes over the notebook cover mixed with cream.
 class _TapePainter extends CustomPainter {
-  const _TapePainter();
+  const _TapePainter(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2796,7 +3037,7 @@ class _TapePainter extends CustomPainter {
       Offset.zero & size,
       const Radius.circular(2),
     );
-    canvas.drawRRect(rrect, Paint()..color = const Color(0xe68dc8e6));
+    canvas.drawRRect(rrect, Paint()..color = color);
     // The gradient line runs towards the top-left and starts at the
     // bottom-right corner's projection; bands repeat every 12 px along it.
     const direction = Offset(-math.sqrt1_2, -math.sqrt1_2);
@@ -2809,8 +3050,8 @@ class _TapePainter extends CustomPainter {
           start,
           start + direction * 12,
           const [
-            Color(0x66ffffff),
-            Color(0x66ffffff),
+            Color(0x59ffffff),
+            Color(0x59ffffff),
             Color(0x00ffffff),
             Color(0x00ffffff),
           ],
@@ -2821,7 +3062,7 @@ class _TapePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TapePainter oldDelegate) => false;
+  bool shouldRepaint(_TapePainter oldDelegate) => oldDelegate.color != color;
 }
 
 class _HudLayout {

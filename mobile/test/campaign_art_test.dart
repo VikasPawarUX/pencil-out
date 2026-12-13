@@ -55,6 +55,21 @@ void main() {
     }
   });
 
+  test('every level includes its high-density pencil artwork', () {
+    for (final level in levels) {
+      final base = 'assets/original/campaign/pencils-${level.number}';
+      final data =
+          jsonDecode(File('$base.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final entries = data['entries'] as Map<String, dynamic>;
+      expect(data['level'], level.number);
+      expect(File('$base.webp').lengthSync(), greaterThan(0));
+      for (final pencil in level.pencils) {
+        expect(entries, contains('pencil-${pencil.id}'));
+      }
+    }
+  });
+
   test('all boards fit portrait, landscape, and tablet safe areas', () {
     const configurations = [
       (Size(320, 568), EdgeInsets.only(top: 20)),

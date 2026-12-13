@@ -1,6 +1,6 @@
 # Pencil Out! Flutter port
 
-The reference is the current working tree at `../web`. Its existing local changes are part of the reference. The Flutter folder started with a counter app and iOS, Android, Windows and macOS runner scaffolding.
+The reference is the current working tree at `../Pencil Out`. Its existing local changes are part of the reference. The Flutter folder started with a counter app and iOS, Android, Windows and macOS runner scaffolding.
 
 | Area | Source findings |
 | --- | --- |

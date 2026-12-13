@@ -13,6 +13,11 @@ typedef Transit = ({
   bool blockedAtExit,
 });
 
+typedef Bounce = ({int step, Mirror rubber, Direction outgoing});
+
+Direction reflect(Direction incoming, bool slash) =>
+    Direction.values[incoming.index ^ (slash ? 1 : 3)];
+
 class MemberMove {
   const MemberMove({
     required this.id,
@@ -22,7 +27,12 @@ class MemberMove {
     required this.freeSteps,
     this.blocker,
     this.blockerCell,
-    this.transit,
+    this.transits = const [],
+    this.cycle = false,
+    this.collisionIndex,
+    this.bounces = const [],
+    this.failure,
+    this.footprints = const [],
   });
 
   final int id;
@@ -32,9 +42,15 @@ class MemberMove {
   final int freeSteps;
   final int? blocker;
   final Cell? blockerCell;
-  final Transit? transit;
+  final List<Transit> transits;
+  Transit? get transit => transits.firstOrNull;
+  final bool cycle;
+  final int? collisionIndex;
+  final List<Bounce> bounces;
+  final String? failure;
+  final List<List<Cell>> footprints;
 
-  bool get free => blocker == null;
+  bool get free => blocker == null && failure == null;
 }
 
 class MoveCheck {
@@ -121,47 +137,120 @@ class Puzzle {
     Pencil pencil,
     Tip tip,
     Map<Cell, int> occupied,
-    List<Portal> portals,
-  ) {
+    List<Portal> portals, {
+    bool record = true,
+  }) {
     final direction = _direction(pencil, tip);
-    var route = level.ray(tipCell(pencil, tip), direction).toList();
-    Transit? transit;
-    if (pencil.partner == null && portals.isNotEmpty) {
-      final exits = {
-        for (final portal in portals) ...{
-          portal.entrance: portal.exit,
-          portal.exit: portal.entrance,
-        },
-      };
-      final entryIndex = route.indexWhere(exits.containsKey);
-      if (entryIndex >= 0) {
-        final entry = route[entryIndex];
-        final exit = exits[entry]!;
-        final farSide = level.ray(exit, direction).toList();
-        route = [...route.take(entryIndex + 1), exit, ...farSide];
-        transit = (
-          entrance: entry,
-          exit: exit,
-          entranceSteps: entryIndex + 1,
-          exitSteps: farSide.length,
-          blockedAtExit: false,
-        );
+    final route = <Cell>[];
+    final turns = <Bounce>[];
+    final mirrors = {for (final m in level.mirrors) m.cell: m};
+    final canBounce = mirrors.isNotEmpty && pencil.canBounce;
+    final exits = {
+      for (final portal in portals) ...{
+        portal.entrance: portal.exit,
+        portal.exit: portal.entrance,
+      },
+    };
+    var heading = direction;
+    var body = (tip == Tip.head ? pencil.cells : pencil.cells.reversed)
+        .toList();
+    final footprints = <List<Cell>>[if (record) List.unmodifiable(body)];
+    final seen = <String>{};
+    final crossings = <({Cell entrance, Cell exit, int step})>[];
+    var cycle = false;
+    String? failure;
+    int? obstacle;
+    var blockedAt = -1;
+    void block(String reason, int? id) {
+      if (failure != null) return;
+      failure = reason;
+      obstacle = id;
+      blockedAt = route.length - 1;
+    }
+
+    void step(Cell next) {
+      route.add(next);
+      body = [...body.skip(1), next];
+      if (failure != null) return;
+      if (body.toSet().length != body.length &&
+          (mirrors.isNotEmpty || exits.isNotEmpty)) {
+        block('self', pencil.id);
+        return;
+      }
+      for (final cell in body) {
+        final rubber = canBounce ? null : mirrors[cell];
+        if (rubber != null) {
+          block('incompatible rubber', rubber.id);
+          return;
+        }
+        final id = occupied[cell];
+        if (id != null && id != pencil.id) {
+          block(id >= 1000 ? 'wood' : 'pencil', id);
+          return;
+        }
+      }
+      if (record) footprints.add(List.unmodifiable(body));
+    }
+
+    // State is sampled after arrival effects. Portals remain open until
+    // commit. Reflectors are static, and ordered body cells encode orientation.
+    // Once a tip/heading repeats, at most one body length of steps is
+    // needed to flush the initial geometry. This bound is independent of
+    // the number of portals and backs up the exact state check.
+    final limit = 4 * level.width * level.height + body.length + 1;
+    var ticks = 0;
+    while (true) {
+      final cell = heading.step(body.last);
+      if (!level.contains(cell)) break;
+      if (mirrors.isNotEmpty || exits.isNotEmpty) {
+        final key = '${tip.index}:${heading.index}:${body.join(";")}';
+        if (!seen.add(key) || ++ticks > limit) {
+          cycle = true;
+          block('cycle', null);
+          break;
+        }
+      }
+      step(cell);
+      final mirror = mirrors[cell];
+      if (mirror != null) {
+        if (!canBounce) break;
+        heading = reflect(heading, mirror.slash);
+        turns.add((step: route.length, rubber: mirror, outgoing: heading));
+      }
+      final exit = exits[cell];
+      if (exit != null) {
+        if (pencil.partner != null) {
+          block('connected portal', null);
+          break;
+        }
+        crossings.add((entrance: cell, exit: exit, step: route.length));
+        // Arrival is part of this step, never another entrance.
+        step(exit);
       }
     }
-    final blockedAt = route.indexWhere((cell) {
-      final id = occupied[cell];
-      return id != null && id != pencil.id;
-    });
-    final blockedAtExit = transit != null && blockedAt >= transit.entranceSteps;
-    if (blockedAtExit) {
-      transit = (
-        entrance: transit.entrance,
-        exit: transit.exit,
-        entranceSteps: transit.entranceSteps,
-        exitSteps: transit.exitSteps,
-        blockedAtExit: true,
-      );
+    if (record && failure == null) {
+      for (var i = 0; i < pencil.cells.length; i++) {
+        body = [...body.skip(1), heading.step(body.last)];
+        footprints.add(List.unmodifiable(body));
+      }
     }
+    final transits = <Transit>[
+      for (final (i, t) in crossings.indexed)
+        (
+          entrance: t.entrance,
+          exit: t.exit,
+          entranceSteps: t.step,
+          exitSteps:
+              (i + 1 < crossings.length
+                  ? crossings[i + 1].step
+                  : route.length) -
+              t.step -
+              1,
+          blockedAtExit: blockedAt >= t.step,
+        ),
+    ];
+    final transit = transits.firstOrNull;
+    final blockedAtExit = transit?.blockedAtExit ?? false;
     return MemberMove(
       id: pencil.id,
       tip: tip,
@@ -173,10 +262,34 @@ class Puzzle {
           ? transit!.entranceSteps - 1
           : blockedAt,
       blockerCell: blockedAt < 0 ? null : route[blockedAt],
-      blocker: blockedAt < 0 ? null : occupied[route[blockedAt]],
-      transit: transit,
+      blocker: obstacle,
+      bounces: List.unmodifiable(turns),
+      footprints: List.unmodifiable(footprints),
+      failure: failure,
+      transits: List.unmodifiable(transits),
+      cycle: cycle,
+      collisionIndex: blockedAt < 0 ? null : blockedAt,
     );
   }
+
+  /// Geometric route for authoring, including the paths of dormant ghosts.
+  MemberMove trace(
+    int id,
+    Tip tip, {
+    Portal? onlyPortal,
+    bool ignorePortals = false,
+    bool ignorePencils = false,
+  }) => _member(
+    _live[id]!,
+    tip,
+    _occupancy(ignorePencils ? {} : _live),
+    ignorePortals
+        ? const []
+        : onlyPortal == null
+        ? _open
+        : [onlyPortal],
+    record: false,
+  );
 
   MoveCheck? check(Move move) => _check(move, _live, _open, _occupancy(_live));
 
@@ -184,8 +297,9 @@ class Puzzle {
     Move move,
     Map<int, Pencil> live,
     List<Portal> portals,
-    Map<Cell, int> occupied,
-  ) {
+    Map<Cell, int> occupied, {
+    bool record = true,
+  }) {
     final pencil = live[move.id];
     if (pencil == null) return null;
     final tip = pencil.doubleHeaded ? move.tip : Tip.head;
@@ -209,6 +323,7 @@ class Puzzle {
           member.id == pencil.id ? tip : Tip.head,
           occupied,
           portals,
+          record: record,
         ),
     ]);
   }
@@ -216,14 +331,47 @@ class Puzzle {
   List<Portal> _closedBy(MoveCheck check, List<Portal> portals) => [
     for (final portal in portals)
       if (check.members.any(
-        (member) =>
-            member.transit?.entrance == portal.entrance ||
-            member.transit?.entrance == portal.exit,
+        (member) => member.transits.any(
+          (t) => t.entrance == portal.entrance || t.entrance == portal.exit,
+        ),
       ))
         portal,
   ];
 
+  Puzzle snapshot() {
+    final copy = Puzzle(level);
+    copy._live.removeWhere((id, _) => !_live.containsKey(id));
+    copy._open.removeWhere((portal) => !_open.contains(portal));
+    copy._hearts = _hearts;
+    return copy;
+  }
+
+  ({Puzzle state, TapResult result, List<int> awakened}) simulateMove(
+    Move move,
+  ) {
+    final next = snapshot();
+    final result = next._apply(move);
+    return (
+      state: next,
+      result: result,
+      awakened: [
+        for (final pencil in next._live.values)
+          if (_live.containsKey(pencil.ghostFrom) &&
+              !next._live.containsKey(pencil.ghostFrom))
+            pencil.id,
+      ],
+    );
+  }
+
   TapResult tap(Move move) {
+    final simulation = simulateMove(move);
+    _hearts = simulation.state.hearts;
+    _live.removeWhere((id, _) => !simulation.state._live.containsKey(id));
+    _open.removeWhere(simulation.result.closed.contains);
+    return simulation.result;
+  }
+
+  TapResult _apply(Move move) {
     final pencil = _live[move.id];
     if (lost || pencil == null || _live.containsKey(pencil.ghostFrom)) {
       return (outcome: TapOutcome.ignored, check: null, closed: const []);
@@ -256,6 +404,7 @@ class Puzzle {
           live,
           portals,
           occupied,
+          record: false,
         )!;
         if (checked.free) yield checked;
       }
@@ -273,6 +422,21 @@ class Puzzle {
     Map<String, bool> visited,
   ) {
     if (live.isEmpty) return true;
+    // Fixed routes can only lose blockers. A one-use portal can invalidate
+    // a route, so only collapse independent waves after all portals close.
+    if (open.isEmpty) {
+      final remaining = Map<int, Pencil>.of(live);
+      while (remaining.isNotEmpty) {
+        final wave = _legal(remaining, open).toList();
+        if (wave.isEmpty) return false;
+        for (final check in wave) {
+          for (final member in check.members) {
+            remaining.remove(member.id);
+          }
+        }
+      }
+      return true;
+    }
     final key =
         '${live.keys.join(',')}/${open.map(level.portals.indexOf).join(',')}';
     return visited.putIfAbsent(
@@ -352,7 +516,7 @@ class Puzzle {
     }
     final occupied = _occupancy(_live);
     Set<int> blockers(Pencil pencil, Tip tip) =>
-        _member(pencil, tip, occupied, _open).route
+        _member(pencil, tip, occupied, _open, record: false).route
             .map((cell) => occupied[cell])
             .whereType<int>()
             .where((id) => id != pencil.id && _live.containsKey(id))

@@ -2,7 +2,7 @@
   "strings": {
     "en": {
       "tipGhost": "Faded pencils can only move after their matching pencil is removed.",
-      "tipHole": "In one hole, out the other!",
+      "tipHole": "Enter one portal and exit through the other.",
       "tipHoleBlocked": "The exit path is blocked!",
       "settingsCredit": "Designed & developed by Vikas Pawar",
       "settingsCreditRole": "UX Designer · Singapore",
@@ -27,7 +27,7 @@
       "tipSlide": "Pencils slide the way they point",
       "tipBump": "If you hit another pencil, you lose a heart.",
       "tipDouble": "This pencil can move from either end. Tap a tip to move it.",
-      "tipWoodBlock": "Wooden blocks cannot be moved. Find a clear path around them.",
+      "tipWoodBlock": "Pencils cannot pass through wooden blocks.",
       "tipTape": "Pencils joined by tape move together. Both paths must be clear.",
       "oops": "Oops! Clear the way first",
       "adPlaying": "Ad playing…",
@@ -58,7 +58,8 @@
       "levels": "Levels",
       "closeLevels": "Close level list",
       "locked": "Locked",
-      "haptics": "Haptics"
+      "haptics": "Haptics",
+      "tipBounce": "Pencils turn 90° when they hit a rubber. Follow the stripe!"
     },
     "fr": {
       "tipGhost": "Les crayons pâles ne bougent qu’une fois leur crayon assorti retiré.",
@@ -118,7 +119,8 @@
       "levels": "Niveaux",
       "closeLevels": "Fermer la liste des niveaux",
       "locked": "Verrouillé",
-      "haptics": "Vibrations"
+      "haptics": "Vibrations",
+      "tipBounce": "La gomme fait tourner le crayon de 90°. Suis la bande !"
     },
     "de": {
       "tipGhost": "Blasse Stifte bewegen sich erst, wenn ihr passender Stift entfernt ist.",
@@ -178,7 +180,8 @@
       "levels": "Level",
       "closeLevels": "Levelliste schließen",
       "locked": "Gesperrt",
-      "haptics": "Vibration"
+      "haptics": "Vibration",
+      "tipBounce": "Radierer lenken Stifte um 90° ab. Achte auf den Streifen!"
     },
     "es": {
       "tipGhost": "Los lápices pálidos solo se mueven cuando se retira su lápiz pareja.",
@@ -238,7 +241,8 @@
       "levels": "Niveles",
       "closeLevels": "Cerrar lista de niveles",
       "locked": "Bloqueado",
-      "haptics": "Vibración"
+      "haptics": "Vibración",
+      "tipBounce": "La goma desvía el lápiz 90°. ¡Fíjate en la raya!"
     },
     "pt": {
       "tipGhost": "Lápis apagados só se movem depois que o lápis correspondente sai.",
@@ -298,7 +302,8 @@
       "levels": "Níveis",
       "closeLevels": "Fechar lista de níveis",
       "locked": "Bloqueado",
-      "haptics": "Vibração"
+      "haptics": "Vibração",
+      "tipBounce": "A borracha desvia o lápis em 90°. Observe a faixa!"
     },
     "it": {
       "tipGhost": "Le matite sbiadite si muovono solo dopo aver rimosso la matita abbinata.",
@@ -358,7 +363,8 @@
       "levels": "Livelli",
       "closeLevels": "Chiudi elenco livelli",
       "locked": "Bloccato",
-      "haptics": "Vibrazione"
+      "haptics": "Vibrazione",
+      "tipBounce": "La gomma fa girare la matita di 90°. Segui la striscia!"
     },
     "nl": {
       "tipGhost": "Vage potloden bewegen pas als hun bijpassende potlood weg is.",
@@ -418,7 +424,8 @@
       "levels": "Levels",
       "closeLevels": "Levellijst sluiten",
       "locked": "Vergrendeld",
-      "haptics": "Trillingen"
+      "haptics": "Trillingen",
+      "tipBounce": "Een gum laat het potlood 90° draaien. Let op de streep!"
     },
     "id": {
       "tipGhost": "Pensil pudar baru bisa bergerak setelah pensil pasangannya dikeluarkan.",
@@ -478,7 +485,8 @@
       "levels": "Level",
       "closeLevels": "Tutup daftar level",
       "locked": "Terkunci",
-      "haptics": "Getaran"
+      "haptics": "Getaran",
+      "tipBounce": "Pensil berbelok 90° saat mengenai penghapus. Perhatikan garisnya!"
     },
     "ms": {
       "tipGhost": "Pensel pudar hanya boleh bergerak selepas pensel pasangannya dikeluarkan.",
@@ -538,7 +546,8 @@
       "levels": "Tahap",
       "closeLevels": "Tutup senarai tahap",
       "locked": "Berkunci",
-      "haptics": "Getaran"
+      "haptics": "Getaran",
+      "tipBounce": "Pensel membelok 90° apabila terkena pemadam. Ikut jalurnya!"
     },
     "sv": {
       "tipGhost": "Bleka pennor kan bara flyttas när deras matchande penna är borta.",
@@ -598,7 +607,8 @@
       "levels": "Nivåer",
       "closeLevels": "Stäng nivålistan",
       "locked": "Låst",
-      "haptics": "Vibration"
+      "haptics": "Vibration",
+      "tipBounce": "Pennan svänger 90° mot suddet. Titta på strecket!"
     },
     "no": {
       "tipGhost": "Bleke blyanter kan bare flyttes når den matchende blyanten er fjernet.",
@@ -658,7 +668,8 @@
       "levels": "Nivåer",
       "closeLevels": "Lukk nivålisten",
       "locked": "Låst",
-      "haptics": "Vibrasjon"
+      "haptics": "Vibrasjon",
+      "tipBounce": "Blyanten svinger 90° når den treffer viskelæret. Se på stripen!"
     },
     "da": {
       "tipGhost": "Blege blyanter kan først flyttes, når deres matchende blyant er fjernet.",
@@ -718,7 +729,8 @@
       "levels": "Baner",
       "closeLevels": "Luk baneoversigten",
       "locked": "Låst",
-      "haptics": "Vibration"
+      "haptics": "Vibration",
+      "tipBounce": "Blyanten drejer 90° ved viskelæderet. Se på striben!"
     },
     "fi": {
       "tipGhost": "Haaleat kynät liikkuvat vasta, kun niiden pari on poistettu.",
@@ -778,7 +790,8 @@
       "levels": "Tasot",
       "closeLevels": "Sulje tasolista",
       "locked": "Lukittu",
-      "haptics": "Värinä"
+      "haptics": "Värinä",
+      "tipBounce": "Kumi kääntää kynää 90°. Katso viivaa!"
     },
     "tr": {
       "tipGhost": "Soluk kalemler ancak eşleşen kalem çıkarılınca hareket eder.",
@@ -838,7 +851,8 @@
       "levels": "Seviyeler",
       "closeLevels": "Seviye listesini kapat",
       "locked": "Kilitli",
-      "haptics": "Titreşim"
+      "haptics": "Titreşim",
+      "tipBounce": "Silgiye çarpan kalem 90° döner. Çizgiye dikkat et!"
     },
     "pl": {
       "tipGhost": "Blade ołówki ruszą się dopiero po usunięciu pasującego ołówka.",
@@ -898,7 +912,8 @@
       "levels": "Poziomy",
       "closeLevels": "Zamknij listę poziomów",
       "locked": "Zablokowany",
-      "haptics": "Wibracje"
+      "haptics": "Wibracje",
+      "tipBounce": "Gumka obraca ołówek o 90°. Zwróć uwagę na pasek!"
     },
     "vi": {
       "tipGhost": "Bút chì mờ chỉ di chuyển được sau khi bút chì cùng cặp được lấy ra.",
@@ -958,7 +973,8 @@
       "levels": "Các màn",
       "closeLevels": "Đóng danh sách màn",
       "locked": "Đã khóa",
-      "haptics": "Rung"
+      "haptics": "Rung",
+      "tipBounce": "Bút chì đổi hướng 90° khi chạm vào tẩy. Hãy nhìn sọc chéo!"
     },
     "fil": {
       "tipGhost": "Gagalaw lang ang malabong lapis kapag naalis na ang katugma nito.",
@@ -1018,7 +1034,8 @@
       "levels": "Mga Antas",
       "closeLevels": "Isara ang listahan ng antas",
       "locked": "Naka-lock",
-      "haptics": "Pag-vibrate"
+      "haptics": "Pag-vibrate",
+      "tipBounce": "Lilikô nang 90° ang lapis kapag tumama sa pambura. Tingnan ang guhit!"
     },
     "ro": {
       "tipGhost": "Creioanele estompate se mișcă doar după ce creionul pereche e scos.",
@@ -1078,7 +1095,8 @@
       "levels": "Niveluri",
       "closeLevels": "Închide lista de niveluri",
       "locked": "Blocat",
-      "haptics": "Vibrații"
+      "haptics": "Vibrații",
+      "tipBounce": "Creionul virează la 90° când atinge radiera. Urmărește dunga!"
     },
     "cs": {
       "tipGhost": "Bledé tužky se pohnou až po odstranění odpovídající tužky.",
@@ -1138,7 +1156,8 @@
       "levels": "Úrovně",
       "closeLevels": "Zavřít seznam úrovní",
       "locked": "Zamčeno",
-      "haptics": "Vibrace"
+      "haptics": "Vibrace",
+      "tipBounce": "Guma otočí tužku o 90°. Sleduj proužek!"
     },
     "hu": {
       "tipGhost": "A halvány ceruzák csak a párjuk eltávolítása után mozdulnak.",
@@ -1198,7 +1217,8 @@
       "levels": "Szintek",
       "closeLevels": "Szintlista bezárása",
       "locked": "Zárolva",
-      "haptics": "Rezgés"
+      "haptics": "Rezgés",
+      "tipBounce": "A ceruza 90°-ot fordul a radírnál. Figyeld a csíkot!"
     }
   },
   "languages": [
